@@ -4,3 +4,4 @@ memory.json
 models/
 __pycache__/
 *.pyc
+compare_run.txt

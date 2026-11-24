@@ -134,6 +134,21 @@ Each row prints as soon as it finishes, then a fastest-first summary; failures
 (503, timeout, quota) are reported per model and the API key is always
 redacted. Set `GEMINI_MODEL` in `.env` to whichever you preferred.
 
+`--compare` is the proper comparison: four prompts that matter for a voice
+assistant (reasoning, a factual lookup, a long "explain like a friend" answer,
+and a question in Tamil), three runs each, at temperature 0, with the voice
+system prompt off and room for a long answer:
+
+```bash
+python jarvis.py --compare                      # the four default models
+python jarvis.py --compare gemini-3.5-flash-lite gemini-3.8-flash runs=5
+```
+
+It prints the median time to first token and total per prompt and per model,
+the actual answers, and how many chunks each answer arrived in — so whether a
+long answer streams or lands in one piece is measured, not assumed. Models the
+listing offers but the API refuses (404, 429, 503) are reported as failed.
+
 ### Timing
 
 Every spoken AI answer ends with one timing line, so lag can be attributed

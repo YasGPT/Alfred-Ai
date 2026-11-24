@@ -9,6 +9,7 @@ Priority:
 import json
 import os
 import re
+import statistics
 import time
 import urllib.request
 
@@ -197,16 +198,28 @@ def _gemini_headers() -> dict:
 
 
 def _chat_gemini_stream(prompt: str, history: list | None,
-                        model: str | None = None, timeout: float = 30):
+                        model: str | None = None, timeout: float = 30,
+                        system: str | None = None, max_tokens: int = 150,
+                        temperature: float | None = None):
+    """Stream one Gemini reply.
+
+    `system=None` uses Alfred's voice prompt; `system=""` sends none (the
+    benchmark needs full answers, not one-to-three spoken sentences).
+    """
     model = model or GEMINI_MODEL
+    if system is None:
+        system = SYSTEM_PROMPT
+    body = {"contents": _gemini_contents(prompt, history)}
+    if system:
+        body["system_instruction"] = {"parts": [{"text": system}]}
+    generation = {"maxOutputTokens": max_tokens}
+    if temperature is not None:
+        generation["temperature"] = temperature
+    body["generationConfig"] = generation
     resp = requests.post(
         f"{GEMINI_URL}/{model}:streamGenerateContent?alt=sse",
         headers=_gemini_headers(),
-        json={
-            "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
-            "contents": _gemini_contents(prompt, history),
-            "generationConfig": {"maxOutputTokens": 150},
-        },
+        json=body,
         timeout=timeout,
         stream=True,
     )
@@ -267,6 +280,38 @@ _NON_CHAT = (
 
 DEFAULT_BENCH_PROMPT = "What is an API? Answer in two short sentences."
 
+# The proper comparison: one prompt of each kind that matters for a voice
+# assistant - reasoning, fact-lookup, a long friendly explanation, and Tamil.
+BENCH_PROMPTS = [
+    ("reasoning",
+     "A small shop's electricity bill doubled this summer even though it kept "
+     "the same lights and machines. Give two plausible explanations and say "
+     "which one to check first."),
+    ("factual",
+     "What is the capital of Australia, which river runs through it, and what "
+     "is that city best known for?"),
+    ("friend",
+     "Explain how a fridge keeps food cold, like you're telling a friend who "
+     "knows no physics. Four or five sentences, no jargon."),
+    ("tamil",
+     "தமிழில் பதில் சொல்லுங்கள்: நல்ல தூக்கம் வர என்ன செய்ய வேண்டும்? "
+     "நான்கு அல்லது ஐந்து வாக்கியங்களில், ஒரு நண்பருக்குச் சொல்வது போல் "
+     "விளக்குங்கள்."),
+]
+
+# The models asked for in the comparison; override on the command line.
+BENCH_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-2.5-flash",
+    "gemini-3.7-flash",
+    "gemini-3.8-flash",
+]
+
+
+def _median(values) -> float | None:
+    values = [v for v in values if v is not None]
+    return statistics.median(values) if values else None
+
 
 def _redact(text: str) -> str:
     """Strip the API key out of anything we are about to print.
@@ -314,17 +359,26 @@ def default_bench_models() -> list[str]:
 
 
 def bench_model(model: str, prompt: str | None = None,
-                timeout: float = 30) -> dict:
-    """Ask one Gemini model and time it the way a voice turn is timed."""
+                timeout: float = 30, **stream_options) -> dict:
+    """Ask one Gemini model once, timing the first chunk and the whole reply.
+
+    `stream_options` go straight to _chat_gemini_stream (`system`,
+    `max_tokens`, `temperature`). `chunks` and `chunk_times` show whether a
+    long answer really streams or lands in one piece.
+    """
     prompt = prompt or DEFAULT_BENCH_PROMPT
     started = time.perf_counter()
     first = None
     pieces = []
+    chunk_times = []
     error = None
     try:
-        for piece in _chat_gemini_stream(prompt, None, model=model, timeout=timeout):
+        for piece in _chat_gemini_stream(prompt, None, model=model,
+                                         timeout=timeout, **stream_options):
+            now = time.perf_counter() - started
             if first is None:
-                first = time.perf_counter() - started
+                first = now
+            chunk_times.append(now)
             pieces.append(piece)
     except Exception as exc:
         error = _redact(f"{type(exc).__name__}: {exc}".strip())
@@ -335,9 +389,44 @@ def bench_model(model: str, prompt: str | None = None,
         "ttft": first,
         "total": total,
         "chars": len(reply),
+        "chunks": len(pieces),
+        "chunk_times": chunk_times,
         "reply": reply,
         "error": error or (None if reply else "empty reply"),
     }
+
+
+def bench_matrix(models: list[str] | None = None, prompts=None, runs: int = 3,
+                 timeout: float = 45, on_row=None) -> list[dict]:
+    """Time every model on every prompt `runs` times, keeping each attempt.
+
+    A failed run is kept (with its error) but left out of the medians.
+    """
+    models = list(models or BENCH_MODELS)
+    prompts = list(prompts or BENCH_PROMPTS)
+    rows = []
+    for model in models:
+        for key, prompt in prompts:
+            attempts = [
+                bench_model(model, prompt, timeout=timeout, system="",
+                            max_tokens=1024, temperature=0)
+                for _ in range(runs)
+            ]
+            ok = [a for a in attempts if a["error"] is None]
+            row = {
+                "model": model,
+                "prompt": key,
+                "attempts": attempts,
+                "ttft": _median(a["ttft"] for a in ok),
+                "total": _median(a["total"] for a in ok),
+                "chunks": _median(a["chunks"] for a in ok),
+                "chars": _median(a["chars"] for a in ok),
+                "ok": len(ok),
+            }
+            rows.append(row)
+            if on_row is not None:
+                on_row(row)
+    return rows
 
 
 def detect_backend() -> str:

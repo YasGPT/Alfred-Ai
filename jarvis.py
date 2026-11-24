@@ -227,6 +227,89 @@ def _models_mode(argv: list[str]) -> None:
     print(f"\nSet GEMINI_MODEL in .env to the one you like ({brain.GEMINI_MODEL} now).")
 
 
+def _back(value, unit: str = "s") -> str:
+    """Seconds with two decimals, counts as whole numbers."""
+    if value is None:
+        return "n/a"
+    return f"{value:.2f}s" if unit == "s" else f"{value:.0f}"
+
+
+def _compare_mode(argv: list[str]) -> None:
+    """`--compare [model ...] [runs=N]`: 4 prompts x N runs, medians + answers.
+
+    Not a voice turn: no 1-3 sentence system prompt, temperature 0, and room
+    for 1024 tokens so long answers can actually stream.
+    """
+    args = [a for a in argv[1:] if a != "--compare"]
+    runs = 3
+    models = []
+    for arg in args:
+        if arg.startswith("runs="):
+            try:
+                runs = max(1, int(arg.split("=", 1)[1]))
+            except ValueError:
+                print(f"Ignoring bad option {arg!r}")
+        else:
+            models.append(arg)
+    models = models or list(brain.BENCH_MODELS)
+    try:  # Tamil answers on a cp1252 console
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+    print(f"Models ({len(models)}): {', '.join(models)}")
+    print(f"Prompts: {', '.join(key for key, _ in brain.BENCH_PROMPTS)}")
+    print(f"{runs} runs each, temperature 0, no voice system prompt.\n",
+          flush=True)
+
+    def show(row) -> None:
+        print(f"{row['model']:<24} {row['prompt']:<10} "
+              f"ttft={_back(row['ttft'])} total={_back(row['total'])} "
+              f"chunks={_back(row['chunks'], '')} "
+              f"chars={_back(row['chars'], '')} "
+              f"ok={row['ok']}/{len(row['attempts'])}", flush=True)
+
+    rows = brain.bench_matrix(models, runs=runs, on_row=show)
+
+    print("\n== Answers (first good run of each) ==")
+    for row in rows:
+        first = next((a for a in row["attempts"] if a["error"] is None), None)
+        if first is None:
+            print(f"\n### {row['model']} / {row['prompt']}: FAILED")
+            for attempt in row["attempts"]:
+                print(f"    {attempt['error']}")
+            continue
+        print(f"\n### {row['model']} / {row['prompt']} "
+              f"(chunks={first['chunks']}, "
+              f"{first['ttft']:.2f}s first token, "
+              f"{first['total']:.2f}s total)")
+        print(first["reply"])
+
+    print("\n== Per model (median of every successful run) ==")
+    for model in models:
+        attempts = [a for row in rows if row["model"] == model
+                    for a in row["attempts"] if a["error"] is None]
+        runs_total = sum(len(row["attempts"]) for row in rows
+                         if row["model"] == model)
+        print(f"{model:<24} "
+              f"ttft={_back(brain._median(a['ttft'] for a in attempts))} "
+              f"total={_back(brain._median(a['total'] for a in attempts))} "
+              f"chars={_back(brain._median(a['chars'] for a in attempts), '')} "
+              f"ok={len(attempts)}/{runs_total}")
+
+    print("\n== Chunking: does a long answer stream in pieces? ==")
+    for row in rows:
+        ok = [a for a in row["attempts"] if a["error"] is None]
+        if not ok:
+            print(f"{row['model']:<24} {row['prompt']:<10} n/a (failed)")
+            continue
+        counts = sorted(a["chunks"] for a in ok)
+        verdict = ("one piece" if counts[-1] == 1
+                   else f"up to {counts[-1]} pieces")
+        print(f"{row['model']:<24} {row['prompt']:<10} "
+              f"chunks={counts} -> {verdict}")
+
+
 def _list_microphones() -> None:
     """Print every input-capable microphone with its device index."""
     try:
@@ -821,6 +904,10 @@ def main() -> None:
 
     if "--models" in sys.argv:
         _models_mode(sys.argv)
+        return
+
+    if "--compare" in sys.argv:
+        _compare_mode(sys.argv)
         return
 
     tts.warmup()
