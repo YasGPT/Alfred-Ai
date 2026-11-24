@@ -11,11 +11,18 @@ import os
 import urllib.request
 
 import requests
+from dotenv import load_dotenv
+
+load_dotenv()
 
 from config import ASSISTANT_NAME, ASSISTANT_NICKNAME
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
@@ -134,6 +141,47 @@ def _chat_ollama_stream(prompt: str, history: list | None):
             break
 
 
+def _gemini_contents(prompt: str, history: list | None) -> list:
+    """Convert OpenAI-style history to Gemini contents format."""
+    contents = []
+    if history:
+        for m in history[-MAX_HISTORY_TURNS * 2:]:
+            role = "model" if m["role"] == "assistant" else "user"
+            contents.append({"role": role, "parts": [{"text": m["content"]}]})
+    contents.append({"role": "user", "parts": [{"text": prompt}]})
+    return contents
+
+
+def _chat_gemini_stream(prompt: str, history: list | None):
+    resp = requests.post(
+        f"{GEMINI_URL}/{GEMINI_MODEL}:streamGenerateContent?alt=sse&key={GEMINI_API_KEY}",
+        json={
+            "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+            "contents": _gemini_contents(prompt, history),
+            "generationConfig": {"maxOutputTokens": 150},
+        },
+        timeout=30,
+        stream=True,
+    )
+    resp.raise_for_status()
+    for line in resp.iter_lines():
+        if not line:
+            continue
+        line = line.decode("utf-8")
+        if not line.startswith("data:"):
+            continue
+        payload = line[5:].strip()
+        if not payload:
+            continue
+        chunk = json.loads(payload)
+        try:
+            piece = chunk["candidates"][0]["content"]["parts"][0].get("text", "")
+        except (KeyError, IndexError):
+            continue
+        if piece:
+            yield piece
+
+
 def _chat_groq_stream(prompt: str, history: list | None):
     resp = requests.post(
         GROQ_URL,
@@ -171,8 +219,11 @@ def detect_backend() -> str:
     global _backend
     if _backend:
         return _backend
-    # Groq is preferred when a key exists — much lower latency than local.
-    if GROQ_API_KEY:
+    # Cloud APIs preferred when keys exist — lowest latency.
+    # Order: Gemini (tested fastest) → Groq → Ollama → built-in.
+    if GEMINI_API_KEY:
+        _backend = "gemini"
+    elif GROQ_API_KEY:
         _backend = "groq"
     elif _check_ollama():
         _backend = "ollama"
@@ -197,7 +248,9 @@ def ask_stream(prompt: str, history: list | None = None):
     """
     backend = detect_backend()
     streamer = None
-    if backend == "groq":
+    if backend == "gemini":
+        streamer = lambda: _chat_gemini_stream(prompt, history)
+    elif backend == "groq":
         streamer = lambda: _chat_groq_stream(prompt, history)
     elif backend == "ollama":
         streamer = lambda: _chat_ollama_stream(prompt, history)
@@ -216,5 +269,10 @@ def ask_stream(prompt: str, history: list | None = None):
 
 
 def backend_name() -> str:
-    names = {"ollama": "Ollama (local)", "groq": "Groq API", "builtin": "built-in"}
+    names = {
+        "gemini": f"Gemini ({GEMINI_MODEL})",
+        "groq": "Groq API",
+        "ollama": "Ollama (local)",
+        "builtin": "built-in",
+    }
     return names.get(detect_backend(), "built-in")
