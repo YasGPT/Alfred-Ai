@@ -1,4 +1,4 @@
-"""Alfred — polite British butler-style voice assistant for Windows.
+"""Alfred — a friendly voice assistant for Windows.
 
 Usage:
     python jarvis.py            # wake-phrase mode ("Hey Alfred" to activate)
@@ -221,7 +221,7 @@ def listen(recognizer: sr.Recognizer, source: sr.Microphone, always_on: bool,
             reason = "stt_error"
             STT_STATS["errors"] += 1
             _log("", "stt_error")
-            speak_after = "My speech systems are having trouble reaching the network, sir."
+            speak_after = "I can't reach the speech service — the network looks down."
     except sr.WaitTimeoutError:
         reason = "timeout_no_speech"
         STT_STATS["no_speech"] += 1
@@ -250,9 +250,9 @@ def recalibrate(recognizer: sr.Recognizer, source: sr.Microphone) -> None:
 def _request_confirm(action: str, description: str, wake_heard: bool) -> str:
     """Arm a destructive action. Refuses unless wake phrase was heard first."""
     if not wake_heard:
-        return "That command requires the wake phrase first, sir. I don't take destructive orders without it."
+        return "I need the wake phrase first for that one — no destructive orders without it."
     PENDING.update(action=action, expires=time.time() + 10, wake_heard=True)
-    return f"Sir, this will {description}. Say 'confirm' within ten seconds, or 'cancel'."
+    return f"Okay — this will {description}. Say 'confirm' within ten seconds, or 'cancel'."
 
 
 def _run_confirmed(action: str) -> str:
@@ -266,7 +266,7 @@ def _run_confirmed(action: str) -> str:
     if action == "lock":
         subprocess.Popen("rundll32.exe user32.dll,LockWorkStation", shell=True)
         return "Locking your workstation now."
-    return "Nothing to confirm, sir."
+    return "Nothing to confirm."
 
 
 def handle_command(text: str, wake_heard: bool = False) -> str | None:
@@ -282,17 +282,17 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
             PENDING.update(action=None, expires=0.0, wake_heard=False)
         elif not PENDING["wake_heard"]:
             PENDING.update(action=None, expires=0.0, wake_heard=False)
-            return "Confirmation ignored — no wake phrase was heard for that request, sir."
+            return "Ignoring that — I didn't hear the wake phrase for the request."
         elif any(w in p for w in CANCEL_WORDS):
             PENDING.update(action=None, expires=0.0, wake_heard=False)
-            return "Cancelled, sir. Standing down."
+            return "Cancelled."
         elif any(w in p for w in CONFIRM_WORDS):
             return _run_confirmed(PENDING["action"])
         else:
-            return "Pending confirmation, sir — say 'confirm' or 'cancel'."
+            return "Pending confirmation — say 'confirm' or 'cancel'."
 
     if not p:
-        return "Yes, sir?"
+        return "Yeah?"
 
     if re.search(r"\b(what|current) time\b|\btime is it\b", p):
         t = datetime.now().strftime("%I:%M %p").lstrip("0")
@@ -312,9 +312,9 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
             exe = apps[target]
             try:
                 subprocess.Popen(f"start {exe}", shell=True)
-                return f"Opening {target.replace('file explorer', 'File Explorer')} for you, sir."
+                return f"Opening {target.replace('file explorer', 'File Explorer')}."
             except Exception:
-                return f"I couldn't open {target}, sir."
+                return f"Couldn't open {target}."
         return None
 
     m = re.search(r"open (?:the )?website (.+)", p)
@@ -324,40 +324,40 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
         if "." not in site:
             site += ".com"
         webbrowser.open(f"https://{site}")
-        return f"Opening {site} in your browser, sir."
+        return f"Opening {site}."
 
     if "search" in p or "google" in p:
         query = re.sub(r"(search|google|for|the web|please|alfred|alfie|alfredo)", "", p).strip()
         if query:
             webbrowser.open(f"https://www.google.com/search?q={requests.utils.quote(query)}")
-            return f"Searching for {query}, sir."
+            return f"Searching for {query}."
         return "What would you like me to search for?"
 
     if "play" in p and ("youtube" in p or re.search(r"play .+ on", p)):
         query = re.sub(r"(play|on youtube|on yt|please|alfred|alfie|alfredo)", "", p).strip()
         webbrowser.open(f"https://www.youtube.com/results?search_query={requests.utils.quote(query)}")
-        return f"Pulling up {query} on YouTube, sir."
+        return f"Pulling up {query} on YouTube."
 
     if "joke" in p:
         try:
             data = requests.get("https://official-joke-api.appspot.com/random_joke", timeout=5).json()
             return f"{data['setup']} ... {data['punchline']}"
         except Exception:
-            return "I was going to tell you a joke about the Avengers, sir, but I fear they might assemble."
+            return "I had an Avengers joke ready, but they might assemble."
 
     if p.startswith("remember that ") or " remember " in p:
         fact = p.split("remember", 1)[1].replace("that", "").strip(" .")
         memory = load_memory()
         memory.append({"fact": fact, "time": datetime.now().isoformat()})
         save_memory(memory)
-        return f"Noted, sir: {fact}."
+        return f"Got it — {fact}."
 
     if "what do you remember" in p or "what did i tell you" in p:
         memory = load_memory()
         if memory:
             latest = "; ".join(m["fact"] for m in memory[-3:])
             return f"You told me: {latest}."
-        return "You haven't told me anything worth remembering yet, sir."
+        return "You haven't told me anything to remember yet."
 
     if "battery" in p:
         try:
@@ -365,7 +365,7 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
                 ["powershell", "-Command",
                  "(Get-CimInstance Win32_Battery).EstimatedChargeRemaining"],
                 text=True, timeout=5).strip()
-            return f"Your battery is at {out} percent, sir."
+            return f"Battery's at {out} percent."
         except Exception:
             return "I can't read the battery status on this machine."
 
@@ -383,7 +383,7 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
             }[action]
             return _request_confirm(action, desc, wake_heard=wake_heard)
         return (
-            "That command is disabled, sir. I don't power down, "
+            "That one's disabled — I don't power down, "
             "restart, or lock this machine on a voice command."
         )
 
@@ -456,11 +456,11 @@ def _maybe_language_switch(text: str) -> str | None:
     LANG["stt"], LANG["tts"] = profile["stt"], profile["tts"]
     tts.set_voice(profile["tts"])
     _log(text, f"lang:{lang}")
-    return f"Switching to {lang.capitalize()}, sir. Mind the accent."
+    return f"Okay, switching to {lang.capitalize()}."
 
 
 def _exit_sequence() -> None:
-    speak("Powering down. Goodbye, sir.")
+    speak("See you.")
     sys.exit(0)
 
 
@@ -468,7 +468,7 @@ def _session_utterance(recognizer, source, text: str) -> None:
     """Handle one utterance inside an active session (wake phrase already stripped)."""
     if _CALIBRATE_RE.search(text):
         recalibrate(recognizer, source)
-        speak("Microphone recalibrated, sir. Do continue.")
+        speak("Mic recalibrated.")
         _log(text, "calibrate")
         return
 
@@ -530,7 +530,7 @@ def active_session(recognizer, source, first: str | None = None,
             # Re-arming with the wake phrase extends the session window.
             matched, remainder = wake.detect_wake(text, session_active=True)
             if matched and not remainder:
-                speak("Yes, sir?")
+                speak("Yeah?")
                 _log(text, "wake")
                 deadline = time.time() + timeout
                 continue
@@ -561,13 +561,13 @@ def _voice_loop(recognizer, source, always_on: bool) -> None:
                 # Local wake-word engine — no transcription until triggered.
                 if not detector.listen(timeout=8):
                     continue
-                speak("Yes, sir?")
+                speak("Yeah?")
                 active_session(recognizer, source)
                 continue
 
             result = listen(recognizer, source, always_on=always_on)
         except KeyboardInterrupt:
-            speak("Shutting down, sir.")
+            speak("Okay, shutting down.")
             break
         text = result.text
         if text is None:
@@ -577,14 +577,14 @@ def _voice_loop(recognizer, source, always_on: bool) -> None:
             # Every utterance is fair game; wake phrase still gets stripped.
             matched, remainder = wake.detect_wake(text, session_active=False)
             if matched and not remainder:
-                speak("Yes, sir?")
+                speak("Yeah?")
                 _log(text, "wake")
                 continue
             if matched:
                 text = remainder
             if _CALIBRATE_RE.search(text):
                 recalibrate(recognizer, source)
-                speak("Microphone recalibrated, sir. Do continue.")
+                speak("Mic recalibrated.")
                 _log(text, "calibrate")
                 continue
             lang_reply = _maybe_language_switch(text)
@@ -593,14 +593,14 @@ def _voice_loop(recognizer, source, always_on: bool) -> None:
                 continue
             action = answer_utterance(text, wake_heard=matched)
             if action == "exit":
-                speak("Powering down. Goodbye, sir.")
+                speak("See you.")
                 break
             continue
 
         # Wake-phrase mode: ignore everything that isn't "Hey Alfred".
         matched, remainder = wake.detect_wake(text, session_active=False)
         if matched:
-            speak("Yes, sir?")
+            speak("Yeah?")
             _log(text, "wake")
             active_session(recognizer, source, first=remainder or None)
         else:
@@ -617,7 +617,7 @@ def main() -> None:
         return
 
     tts.warmup()
-    speak(f"{NAME} online. Brain: {brain.backend_name()}. How may I assist you, sir?")
+    speak(f"{NAME} here. Brain: {brain.backend_name()}. What do you need?")
 
     if text_mode:
         print("\nText mode — type commands, 'exit' to quit.\n")
@@ -627,11 +627,11 @@ def main() -> None:
                 continue
             if text in ("exit", "quit"):
                 _log(text, "exit")
-                speak("Powering down. Goodbye, sir.")
+                speak("See you.")
                 break
             matched, remainder = wake.detect_wake(text, session_active=False)
             if matched and not remainder:
-                speak("Yes, sir?")
+                speak("Yeah?")
                 _log(text, "wake")
                 continue
             if matched:
@@ -642,7 +642,7 @@ def main() -> None:
                 continue
             action = answer_utterance(text, wake_heard=matched)
             if action == "exit":
-                speak("Powering down. Goodbye, sir.")
+                speak("See you.")
                 break
         return
 

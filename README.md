@@ -1,6 +1,6 @@
-# Alfred — your own British butler AI assistant
+# Alfred — your own voice assistant
 
-A Python voice assistant with a polite, dry-witted butler persona.
+A Python voice assistant that talks like a friendly, smart friend.
 It listens through your microphone, understands you, runs commands,
 and talks back in a neural voice.
 
@@ -38,6 +38,20 @@ After the wake phrase Alfred stays active for `SESSION_TIMEOUT` seconds
 - Start and end are printed and written to `command_log.jsonl` as
   `session:start:wake_phrase` / `session:end:<reason>`, so a stray
   "[Listening for wake phrase...]" banner always has a logged reason above it.
+
+## Personality
+
+Alfred is meant to feel like a friend, not a servant. The system prompt
+(`SYSTEM_PROMPT` in `brain.py`) asks for:
+
+- plain everyday words, no butler act, no "sir" or "madam";
+- **one to three short sentences** per answer, since it is spoken aloud;
+- no unprompted apologies and no repeating the question back;
+- honesty about his own internals — if you ask about his software, audio or
+  hardware, he says he doesn't know instead of guessing.
+
+The offline fallback replies in `brain.py` and the canned command replies in
+`jarvis.py` follow the same voice.
 
 ## Microphone
 
