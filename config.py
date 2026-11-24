@@ -72,3 +72,24 @@ VAD_ENABLED = os.getenv("VAD_ENABLED", "1").strip().lower() in (
 VAD_HANGOVER = float(os.getenv("VAD_HANGOVER", "0.7"))
 # 0 = most permissive, 3 = strictest about calling a frame non-speech.
 VAD_AGGRESSIVENESS = int(os.getenv("VAD_AGGRESSIVENESS", "2"))
+
+# --- Tools & Function Calling ---
+TOOLS_ENABLED = os.getenv("TOOLS_ENABLED", "1").strip().lower() in (
+    "1", "true", "yes", "on"
+)
+CONTROL_MODE = os.getenv("CONTROL_MODE", "readonly").strip().lower()
+
+# Allowed filesystem roots for read-only tools (comma-separated).
+# Default: user profile (C:\Users\acer) and D:\ data drive.
+_default_roots = f"{os.path.expanduser('~')},D:\\"
+TOOL_ROOTS = [
+    os.path.realpath(os.path.abspath(r.strip()))
+    for r in os.getenv("TOOL_ROOTS", _default_roots).split(",")
+    if r.strip()
+]
+TOOL_MAX_CALLS_PER_TURN = int(os.getenv("TOOL_MAX_CALLS_PER_TURN", "4"))
+TOOL_TURN_DEADLINE = float(os.getenv("TOOL_TURN_DEADLINE", "12.0"))
+TOOL_CALL_TIMEOUT = float(os.getenv("TOOL_CALL_TIMEOUT", "5.0"))
+TOOL_CONFIRM_TIMEOUT = float(os.getenv("TOOL_CONFIRM_TIMEOUT", "15.0"))
+TOOL_MAX_FILES_WALKED = int(os.getenv("TOOL_MAX_FILES_WALKED", "20000"))
+
