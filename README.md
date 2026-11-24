@@ -27,20 +27,48 @@ active for ~30 seconds — say the wake phrase again to extend the session.
 
 ## Microphone
 
-- Startup prints the selected mic name + index and calibrates for ambient noise.
+- Startup prints the selected mic name + index, the listen settings, and
+  calibrates for ambient noise **once** (see below). Not on every listen.
 - `--list-mics` shows all input devices (laptop mic, headset, etc.).
 - Set `MIC_INDEX=<n>` in `.env` to pin a device (e.g. your Bluetooth headset).
 - Say **"recalibrate"** (or "calibrate the microphone") anytime to re-run
   ambient-noise calibration — useful when switching between laptop mic
   and headset.
 
+### Listen tuning
+
+Every listen prints exactly one diagnostic line — the parameters in force and
+why that listen ended:
+
+```
+[listen] pause=1.10s phrase_limit=30.0s timeout=15.0s non_speaking=0.50s dyn_energy=False energy=801 -> heard (3.4s)
+```
+
+The reason is one of `heard`, `empty_transcript`, `not_understood`,
+`timeout_no_speech`, `stt_error`.
+
+- `PAUSE_THRESHOLD` (default **1.1s**) — how long a pause ends your utterance.
+  The library default of 0.8s cut words off mid-sentence.
+- `PHRASE_TIME_LIMIT` (default **6s**) and `SESSION_PHRASE_TIME_LIMIT`
+  (default **30s**) — hard caps on one utterance; sessions allow longer
+  questions.
+- `DYNAMIC_ENERGY` (default **0** = off) — adaptive energy tracking was
+  re-deriving the threshold mid-conversation (801 → 1772), leaving the mic deaf
+  after a quiet reply. With it off the threshold is calibrated once and frozen.
+- `ENERGY_MIN` / `ENERGY_MAX` (default 200 / 3500) — clamp applied to the
+  calibrated threshold so a noisy room can't pin it out of range.
+
 ## AI brain (auto-detected)
 
-1. **Ollama** — if `http://localhost:11434` is running, uses your local model
-   for real conversations (`ollama pull llama3.2`).
-2. **Groq** — copy `.env.example` to `.env`, add a free `GROQ_API_KEY`
-   from https://console.groq.com.
-3. **Built-in** — offline fallback: witty canned responses plus all commands.
+1. **Gemini** — set `GEMINI_API_KEY` (from https://aistudio.google.com).
+   Fastest in testing; replies stream in token by token.
+2. **Groq** — set a free `GROQ_API_KEY` from https://console.groq.com.
+3. **Ollama** — if `http://localhost:11434` is running, uses your local model
+   (`ollama pull llama3.2`).
+4. **Built-in** — offline fallback: witty canned responses plus all commands.
+
+Whichever key is present wins; the order is Gemini → Groq → Ollama → built-in.
+If a backend fails mid-reply, Alfred falls back to the built-in responses.
 
 ## Voice
 
@@ -68,6 +96,7 @@ Falls back to Windows SAPI voices if edge-tts fails.
 | "what do you remember" | Recalls saved facts |
 | "battery" | Shows battery % (laptops) |
 | "recalibrate" | Re-runs mic noise calibration |
+| "speak tamil" / "speak english" | Switches STT language and voice |
 | "goodbye" | Shuts Alfred down |
 
 Destructive commands (shutdown / restart / lock) are **disabled** — Alfred

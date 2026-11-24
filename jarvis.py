@@ -16,6 +16,7 @@ import time
 import webbrowser
 from collections import deque
 from datetime import datetime
+from typing import NamedTuple
 
 import requests
 import speech_recognition as sr
@@ -59,6 +60,13 @@ LANG_PROFILES = {
 
 # STT health counters — logged so we can tell mic problems from noise.
 STT_STATS = {"not_understood": 0, "no_speech": 0, "errors": 0}
+
+
+class ListenResult(NamedTuple):
+    """Outcome of one listen: the transcript (or None) and why it ended."""
+
+    text: str | None
+    reason: str  # heard | empty_transcript | not_understood | timeout_no_speech | stt_error
 
 
 def _log(heard: str, action: str) -> None:
@@ -147,41 +155,96 @@ def make_source():
     return sr.Microphone()
 
 
+def clamp_energy(value: float) -> float:
+    """Keep a calibrated threshold inside a range Alfred can still hear with."""
+    return max(config.ENERGY_MIN, min(config.ENERGY_MAX, value))
+
+
+def apply_listen_settings(recognizer: sr.Recognizer) -> None:
+    """Apply the tunable listen settings once, not per listen."""
+    recognizer.pause_threshold = config.PAUSE_THRESHOLD
+    recognizer.dynamic_energy_threshold = config.DYNAMIC_ENERGY
+    if not config.DYNAMIC_ENERGY:
+        # Frozen threshold: no per-turn drift, so it stays honest.
+        recognizer.energy_threshold = clamp_energy(recognizer.energy_threshold)
+
+
+def calibrate(recognizer: sr.Recognizer, source: sr.Microphone,
+              duration: float = 1.0) -> float:
+    """Calibrate for ambient noise — startup and 'recalibrate' only."""
+    with source:
+        recognizer.adjust_for_ambient_noise(source, duration=duration)
+    recognizer.energy_threshold = clamp_energy(recognizer.energy_threshold)
+    return recognizer.energy_threshold
+
+
+def _listen_summary(recognizer: sr.Recognizer, phrase_limit: float, timeout: float,
+                    reason: str, elapsed: float) -> str:
+    """One line per listen: the parameters in force, and why it ended."""
+    return (
+        f"[listen] pause={recognizer.pause_threshold:.2f}s "
+        f"phrase_limit={phrase_limit:.1f}s timeout={timeout:.1f}s "
+        f"non_speaking={recognizer.non_speaking_duration:.2f}s "
+        f"dyn_energy={recognizer.dynamic_energy_threshold} "
+        f"energy={recognizer.energy_threshold:.0f} -> {reason} ({elapsed:.1f}s)"
+    )
+
+
 def listen(recognizer: sr.Recognizer, source: sr.Microphone, always_on: bool,
-           timeout: int = 8, phrase_limit: int = 6) -> str | None:
-    """Listen once. Returns transcript (lowercased) or None, with status printed."""
+           timeout: float = 8, phrase_limit: float | None = None) -> ListenResult:
+    """Listen once. Never recalibrates — that happens at startup / 'recalibrate'.
+
+    Prints exactly one diagnostic line: the listen parameters and the reason
+    this listen ended.
+    """
+    if phrase_limit is None:
+        phrase_limit = config.PHRASE_TIME_LIMIT
+    if not always_on:
+        print("\n[Listening for wake phrase...]")
+    started = time.time()
+    text = None
+    reason = "unknown"
+    speak_after = None
     try:
         with source:
-            if not always_on:
-                print("\n[Listening for wake phrase...]")
-            recognizer.adjust_for_ambient_noise(source, duration=0.5)
-            audio = recognizer.listen(source, timeout=timeout, phrase_time_limit=phrase_limit)
-        text = recognizer.recognize_google(audio, language=LANG["stt"]).lower().strip()
+            audio = recognizer.listen(source, timeout=timeout,
+                                      phrase_time_limit=phrase_limit)
+        try:
+            text = (recognizer.recognize_google(audio, language=LANG["stt"]) or "")
+            text = text.lower().strip()
+            reason = "heard" if text else "empty_transcript"
+        except sr.UnknownValueError:
+            reason = "not_understood"
+            STT_STATS["not_understood"] += 1
+            _log("", "stt_not_understood")
+        except sr.RequestError:
+            reason = "stt_error"
+            STT_STATS["errors"] += 1
+            _log("", "stt_error")
+            speak_after = "My speech systems are having trouble reaching the network, sir."
     except sr.WaitTimeoutError:
+        reason = "timeout_no_speech"
         STT_STATS["no_speech"] += 1
-        print(f"[no speech detected — silent {timeout}s]")
-        return None
-    except sr.UnknownValueError:
-        STT_STATS["not_understood"] += 1
-        _log("", "stt_not_understood")
-        print(f"[speech detected but not understood — #{STT_STATS['not_understood']}, "
-              f"threshold {recognizer.energy_threshold:.0f}]")
-        return None
-    except sr.RequestError as e:
-        STT_STATS["errors"] += 1
-        _log("", "stt_error")
-        print(f"[STT error: {e}]")
-        speak("My speech systems are having trouble reaching the network, sir.")
-        return None
-    print(f"YOU: {text}")
-    return text
+
+    print(_listen_summary(recognizer, phrase_limit, timeout, reason,
+                          time.time() - started))
+    if text:
+        print(f"YOU: {text}")
+    if speak_after:
+        speak(speak_after)
+    return ListenResult(text or None, reason)
 
 
 def recalibrate(recognizer: sr.Recognizer, source: sr.Microphone) -> None:
     """Re-run ambient-noise calibration (works for laptop mic or headset)."""
-    with source:
-        recognizer.adjust_for_ambient_noise(source, duration=1.5)
-    print(f"[calibrated — energy threshold: {recognizer.energy_threshold:.0f}]")
+    threshold = calibrate(recognizer, source, duration=1.5)
+    print(f"[calibrated once — energy threshold: {threshold:.0f} "
+          f"(clamp {config.ENERGY_MIN:.0f}-{config.ENERGY_MAX:.0f})]")
+    print(f"[listen] pause={recognizer.pause_threshold:.2f}s "
+          f"phrase_limit={config.SESSION_PHRASE_TIME_LIMIT:.1f}s (in session) "
+          f"non_speaking={recognizer.non_speaking_duration:.2f}s "
+          f"dyn_energy={recognizer.dynamic_energy_threshold} "
+          f"energy={recognizer.energy_threshold:.0f}")
 
 
 def _request_confirm(action: str, description: str, wake_heard: bool) -> str:
@@ -429,7 +492,9 @@ def active_session(recognizer, source, first: str | None = None,
             text, pending = pending, None
         else:
             # Generous listen window — Alfred doesn't doze off after 3s.
-            text = listen(recognizer, source, always_on=True, timeout=15, phrase_limit=10)
+            result = listen(recognizer, source, always_on=True, timeout=15,
+                            phrase_limit=config.SESSION_PHRASE_TIME_LIMIT)
+            text = result.text
             if not text:
                 continue
         # Re-arming with the wake phrase extends the session window.
@@ -458,10 +523,11 @@ def _voice_loop(recognizer, source, always_on: bool) -> None:
                 active_session(recognizer, source)
                 continue
 
-            text = listen(recognizer, source, always_on=always_on)
+            result = listen(recognizer, source, always_on=always_on)
         except KeyboardInterrupt:
             speak("Shutting down, sir.")
             break
+        text = result.text
         if text is None:
             continue
 
@@ -539,12 +605,17 @@ def main() -> None:
         return
 
     recognizer = sr.Recognizer()
+    apply_listen_settings(recognizer)
     source = make_source()
     print(f"Microphone: {_mic_label(config.MIC_INDEX)}")
-    print("Calibrating for ambient noise — please stay quiet for a moment...")
-    with source:
-        recognizer.adjust_for_ambient_noise(source, duration=1)
-    print(f"[energy threshold: {recognizer.energy_threshold:.0f}]")
+    print(f"Listening: pause={recognizer.pause_threshold:.2f}s "
+          f"phrase_limit={config.PHRASE_TIME_LIMIT:.1f}s "
+          f"in_session_limit={config.SESSION_PHRASE_TIME_LIMIT:.1f}s "
+          f"non_speaking={recognizer.non_speaking_duration:.2f}s "
+          f"dyn_energy={recognizer.dynamic_energy_threshold}")
+    print("Calibrating for ambient noise once — please stay quiet for a moment...")
+    threshold = calibrate(recognizer, source, duration=1.0)
+    print(f"[energy threshold: {threshold:.0f} — calibrated once at startup]")
 
     _voice_loop(recognizer, source, always_on)
 

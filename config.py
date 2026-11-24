@@ -35,3 +35,21 @@ MIC_INDEX = int(_mic) if _mic else None
 JARVIS_VOICE = os.getenv("JARVIS_VOICE", "en-GB-RyanNeural")
 JARVIS_RATE = os.getenv("JARVIS_RATE", "+0%")
 JARVIS_PITCH = os.getenv("JARVIS_PITCH", "+0Hz")
+
+# --- Listening (speech cut-off tuning) ---
+# How long a pause ends the utterance. The library default (0.8s) cuts people
+# off mid-sentence; 1.1s tolerates a breath without waiting forever.
+PAUSE_THRESHOLD = float(os.getenv("PAUSE_THRESHOLD", "1.1"))
+# Hard cap on a single utterance, in seconds.
+PHRASE_TIME_LIMIT = float(os.getenv("PHRASE_TIME_LIMIT", "6"))
+# In-session utterances are whole questions — allow more room.
+SESSION_PHRASE_TIME_LIMIT = float(os.getenv("SESSION_PHRASE_TIME_LIMIT", "30"))
+# Adaptive energy tracking re-derived the threshold mid-conversation
+# (801 -> 1772) and left the mic deaf after a quiet reply. Off by default:
+# the mic is calibrated once at startup and on "recalibrate" instead.
+DYNAMIC_ENERGY = os.getenv("DYNAMIC_ENERGY", "0").strip().lower() in (
+    "1", "true", "yes", "on"
+)
+# Clamp for the calibrated threshold so a noisy room can't pin it out of range.
+ENERGY_MIN = float(os.getenv("ENERGY_MIN", "200"))
+ENERGY_MAX = float(os.getenv("ENERGY_MAX", "3500"))
