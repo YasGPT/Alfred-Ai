@@ -12,7 +12,7 @@ ASSISTANT_NICKNAME = os.getenv("ASSISTANT_NICKNAME", "Alfie")
 # Wake phrase = greeting word + name variant (fuzzy matched).
 GREETINGS = [
     g.strip().lower()
-    for g in os.getenv("GREETINGS", "hey,hi,okay,ok,yo").split(",")
+    for g in os.getenv("GREETINGS", "hey,hi,hello,okay,ok,yo").split(",")
     if g.strip()
 ]
 NAME_VARIANTS = [

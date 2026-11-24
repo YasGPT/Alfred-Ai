@@ -46,6 +46,19 @@ CANCEL_WORDS = ("cancel", "no", "abort", "never mind", "stop", "negative")
 LOG_MAX_BYTES = 1024 * 1024  # rotate at ~1 MB, keep newest half
 
 _CALIBRATE_RE = re.compile(r"\b(recalibrat|calibrat)\w*\b")
+_LANG_RE = re.compile(r"\b(speak|switch|change|language|mode|in)\s+(tamil|english|tamil)\b|\b(tamil|english)\s+(mode|please|language)\b")
+_SENTENCE_END = re.compile(r"[.!?…]+[\"')\]]*\s*")
+
+# UI language state: "speak tamil" / "speak english" switches both
+# speech recognition and the neural voice.
+LANG = {"stt": "en-US", "tts": config.JARVIS_VOICE}
+LANG_PROFILES = {
+    "english": {"stt": "en-US", "tts": config.JARVIS_VOICE},
+    "tamil": {"stt": "ta-IN", "tts": "ta-IN-ValluvarNeural"},
+}
+
+# STT health counters — logged so we can tell mic problems from noise.
+STT_STATS = {"not_understood": 0, "no_speech": 0, "errors": 0}
 
 
 def _log(heard: str, action: str) -> None:
@@ -134,22 +147,29 @@ def make_source():
     return sr.Microphone()
 
 
-def listen(recognizer: sr.Recognizer, source: sr.Microphone, always_on: bool) -> str | None:
+def listen(recognizer: sr.Recognizer, source: sr.Microphone, always_on: bool,
+           timeout: int = 8, phrase_limit: int = 6) -> str | None:
     """Listen once. Returns transcript (lowercased) or None, with status printed."""
     try:
         with source:
             if not always_on:
                 print("\n[Listening for wake phrase...]")
             recognizer.adjust_for_ambient_noise(source, duration=0.5)
-            audio = recognizer.listen(source, timeout=8, phrase_time_limit=6)
-        text = recognizer.recognize_google(audio).lower().strip()
+            audio = recognizer.listen(source, timeout=timeout, phrase_time_limit=phrase_limit)
+        text = recognizer.recognize_google(audio, language=LANG["stt"]).lower().strip()
     except sr.WaitTimeoutError:
-        print("[no speech detected]")
+        STT_STATS["no_speech"] += 1
+        print(f"[no speech detected — silent {timeout}s]")
         return None
     except sr.UnknownValueError:
-        print("[speech detected but not understood]")
+        STT_STATS["not_understood"] += 1
+        _log("", "stt_not_understood")
+        print(f"[speech detected but not understood — #{STT_STATS['not_understood']}, "
+              f"threshold {recognizer.energy_threshold:.0f}]")
         return None
     except sr.RequestError as e:
+        STT_STATS["errors"] += 1
+        _log("", "stt_error")
         print(f"[STT error: {e}]")
         speak("My speech systems are having trouble reaching the network, sir.")
         return None
@@ -323,19 +343,62 @@ def save_memory(memory: list) -> None:
         json.dump(memory, f, indent=2)
 
 
-def process_text(text: str, wake_heard: bool) -> tuple[str, str]:
-    """Route one utterance: built-in command or AI brain.
+def speak_brain_answer(prompt: str) -> None:
+    """Stream the brain reply sentence-by-sentence — Alfred starts talking
+    at time-to-first-token instead of waiting for the whole answer."""
+    buf = ""
+    parts = []
+    for piece in brain.ask_stream(prompt, history=list(HISTORY)):
+        parts.append(piece)
+        buf += piece
+        while True:
+            m = _SENTENCE_END.search(buf)
+            if not m:
+                break
+            sent = buf[: m.end()].strip()
+            buf = buf[m.end():]
+            if sent:
+                speak(sent)
+    tail = buf.strip()
+    if tail:
+        speak(tail)
+    _remember_turn(prompt, "".join(parts).strip())
 
-    Returns (reply, action) where action is 'command', 'brain', or 'exit'.
+
+def answer_utterance(text: str, wake_heard: bool) -> str:
+    """Route one utterance: built-in command or streaming AI brain.
+
+    Returns 'command', 'brain', or 'exit'. Logs the action taken.
     """
     reply = handle_command(text, wake_heard=wake_heard)
     if reply == "__EXIT__":
-        return "__EXIT__", "exit"
+        _log(text, "exit")
+        return "exit"
     if reply is None:
-        answer = brain.ask(text, history=list(HISTORY))
-        _remember_turn(text, answer)
-        return answer, "brain"
-    return reply, "command"
+        _log(text, "brain")
+        speak_brain_answer(text)
+        return "brain"
+    _log(text, "command")
+    speak(reply)
+    return "command"
+
+
+def _maybe_language_switch(text: str) -> str | None:
+    """Handle 'speak tamil' / 'speak english'. Returns reply or None."""
+    m = _LANG_RE.search(text)
+    if not m:
+        return None
+    lang = "tamil" if "tamil" in m.group(0) else "english"
+    profile = LANG_PROFILES[lang]
+    LANG["stt"], LANG["tts"] = profile["stt"], profile["tts"]
+    tts.set_voice(profile["tts"])
+    _log(text, f"lang:{lang}")
+    return f"Switching to {lang.capitalize()}, sir. Mind the accent."
+
+
+def _exit_sequence() -> None:
+    speak("Powering down. Goodbye, sir.")
+    sys.exit(0)
 
 
 def _session_utterance(recognizer, source, text: str) -> None:
@@ -346,15 +409,17 @@ def _session_utterance(recognizer, source, text: str) -> None:
         _log(text, "calibrate")
         return
 
-    reply, action = process_text(text, wake_heard=True)
-    _log(text, action)
+    lang_reply = _maybe_language_switch(text)
+    if lang_reply:
+        speak(lang_reply)
+        return
+
+    action = answer_utterance(text, wake_heard=True)
     if action == "exit":
-        speak("Powering down. It was a pleasure, sir.")
-        sys.exit(0)
-    speak(reply)
+        _exit_sequence()
 
 
-def active_session(recognizer, source, first: str | None = None, timeout: int = 30) -> None:
+def active_session(recognizer, source, first: str | None = None, timeout: int = 120) -> None:
     """After wake phrase: keep listening and answering for `timeout` seconds."""
     deadline = time.time() + timeout
     pending = first
@@ -362,7 +427,8 @@ def active_session(recognizer, source, first: str | None = None, timeout: int = 
         if pending is not None:
             text, pending = pending, None
         else:
-            text = listen(recognizer, source, always_on=True)
+            # Generous listen window — Alfred doesn't doze off after 3s.
+            text = listen(recognizer, source, always_on=True, timeout=15, phrase_limit=10)
             if not text:
                 continue
         # Re-arming with the wake phrase extends the session window.
@@ -412,12 +478,14 @@ def _voice_loop(recognizer, source, always_on: bool) -> None:
                 speak("Microphone recalibrated, sir. Do continue.")
                 _log(text, "calibrate")
                 continue
-            reply, action = process_text(text, wake_heard=matched)
-            _log(text, action)
+            lang_reply = _maybe_language_switch(text)
+            if lang_reply:
+                speak(lang_reply)
+                continue
+            action = answer_utterance(text, wake_heard=matched)
             if action == "exit":
                 speak("Powering down. Goodbye, sir.")
                 break
-            speak(reply)
             continue
 
         # Wake-phrase mode: ignore everything that isn't "Hey Alfred".
@@ -459,12 +527,14 @@ def main() -> None:
                 continue
             if matched:
                 text = remainder
-            reply, action = process_text(text, wake_heard=matched)
-            _log(text, action)
+            lang_reply = _maybe_language_switch(text)
+            if lang_reply:
+                speak(lang_reply)
+                continue
+            action = answer_utterance(text, wake_heard=matched)
             if action == "exit":
                 speak("Powering down. Goodbye, sir.")
                 break
-            speak(reply)
         return
 
     recognizer = sr.Recognizer()
