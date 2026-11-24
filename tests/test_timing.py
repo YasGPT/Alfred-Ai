@@ -31,6 +31,7 @@ def isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(jarvis, "MEMORY_FILE", str(tmp_path / "mem.json"))
     monkeypatch.setattr(jarvis, "LAST_TIMING", {"stt": None})
     monkeypatch.setattr(jarvis.brain, "LAST_ANSWER", {"retries": 0})
+    monkeypatch.setattr(jarvis.config, "VAD_ENABLED", False)
     yield
 
 

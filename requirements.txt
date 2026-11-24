@@ -1,5 +1,8 @@
 SpeechRecognition==3.17.0
 pyaudio>=0.2.14
+# Voice-activity frames for end-of-phrase detection (cp312 win_amd64 wheel;
+# the original `webrtcvad` package ships no wheel and needs a C compiler).
+webrtcvad-wheels>=2.0.14
 pyttsx3==2.99
 edge-tts>=7.0
 pygame>=2.6

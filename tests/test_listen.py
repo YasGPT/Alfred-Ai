@@ -16,6 +16,8 @@ import jarvis
 @pytest.fixture(autouse=True)
 def isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(jarvis, "LOG_FILE", str(tmp_path / "log.jsonl"))
+    # These tests cover the frozen-energy path; VAD has its own suite.
+    monkeypatch.setattr(config, "VAD_ENABLED", False)
     jarvis.STT_STATS.update(not_understood=0, no_speech=0, errors=0)
     yield
     jarvis.STT_STATS.update(not_understood=0, no_speech=0, errors=0)

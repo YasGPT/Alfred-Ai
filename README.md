@@ -65,17 +65,36 @@ The offline fallback replies in `brain.py` and the canned command replies in
   ambient-noise calibration — useful when switching between laptop mic
   and headset.
 
+### End of phrase: voice activity, not loudness
+
+The old method ended a phrase when the microphone's energy stayed under a
+threshold frozen at startup. In a room whose noise floor sits above that
+threshold every frame reads as speech, the pause is never detected, and each
+listen runs to `PHRASE_TIME_LIMIT` — 30s inside a session. `command_log.jsonl`
+shows exactly that: listens that transcribed nothing, 32-34s apart.
+
+Now `webrtcvad` classifies every 30ms frame from its spectral shape, so room
+loudness no longer decides where a phrase ends: it ends 0.7s after the last
+voiced frame (`VAD_HANGOVER`). `webrtcvad-wheels` has a cp312 win_amd64 wheel
+(the original `webrtcvad` ships none and needs a C compiler). Silero VAD was the
+other candidate; it is more accurate on very short speech but drags in a 127MB
+torch wheel for one yes/no per frame. If the VAD cannot run, Alfred says so on
+the `[listen]` line and uses the energy method.
+
 ### Listen tuning
 
-Every listen prints exactly one diagnostic line — the parameters in force and
-why that listen ended:
+Every listen prints exactly one diagnostic line — when speech started, when it
+stopped, and why the listen ended:
 
 ```
-[listen] pause=1.10s phrase_limit=30.0s timeout=15.0s non_speaking=0.50s dyn_energy=False energy=801 -> heard (3.4s)
+[listen] pause=1.10s phrase_limit=30.0s timeout=15.0s non_speaking=0.50s dyn_energy=False energy=801 engine=webrtcvad speech=17:42:13.912->17:42:16.203 (2.29s) listen=2.98s ended=speech_pause stt=1.20s -> heard (4.2s)
 ```
 
-The reason is one of `heard`, `empty_transcript`, `not_understood`,
-`timeout_no_speech`, `stt_error`.
+`ended=` is why the phrase stopped: `speech_pause` (0.7s of no voiced frame),
+`phrase_limit`, `stream_end`, or `energy_pause(1.10s)` when the fallback ran.
+`speech=n/a` means the energy fallback was used — it cannot report its start.
+The reason after the arrow is one of `heard`, `empty_transcript`,
+`not_understood`, `timeout_no_speech`, `stt_error`.
 
 - `PAUSE_THRESHOLD` (default **1.1s**) — how long a pause ends your utterance.
   The library default of 0.8s cut words off mid-sentence.
@@ -90,6 +109,10 @@ The reason is one of `heard`, `empty_transcript`, `not_understood`,
 - `SESSION_LISTEN_TIMEOUT` (default **15s**) — longest single listen inside a
   session; it is also capped by the time left, so a listen never overruns the
   session deadline.
+- `VAD_ENABLED` (default **1**), `VAD_HANGOVER` (default **0.7s**),
+  `VAD_AGGRESSIVENESS` (default **2**) — end the phrase by voice activity.
+  Keep the hangover above the longest pause inside a sentence (measured 480ms
+  on synthesised speech). `VAD_ENABLED=0` restores the energy method.
 
 ## AI brain (auto-detected)
 

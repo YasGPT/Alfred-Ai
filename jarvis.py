@@ -26,6 +26,7 @@ import speech_recognition as sr
 import brain
 import config
 import tts
+import vad
 import wake
 import wakeword
 
@@ -384,16 +385,72 @@ def calibrate(recognizer: sr.Recognizer, source: sr.Microphone,
     return recognizer.energy_threshold
 
 
+def _clock_time(wall: float) -> str:
+    """Wall-clock time with milliseconds, for one listen's speech start/end."""
+    return datetime.fromtimestamp(wall).strftime("%H:%M:%S.%f")[:-3]
+
+
+def _capture_phrase(recognizer: sr.Recognizer, source: sr.Microphone,
+                    timeout: float, phrase_limit: float) -> "vad.Capture":
+    """Record one phrase: voice activity first, energy only if that can't run.
+
+    The energy path cannot say when speech started, so it reports n/a there.
+    The VAD path knows both ends and stops VAD_HANGOVER (0.7s) after speech.
+    """
+    if config.VAD_ENABLED:
+        try:
+            return vad.capture(source, timeout=timeout, phrase_limit=phrase_limit,
+                               hangover=config.VAD_HANGOVER,
+                               aggressiveness=config.VAD_AGGRESSIVENESS)
+        except sr.WaitTimeoutError:
+            raise
+        except vad.Unavailable as exc:
+            print(f"[listen] VAD unavailable: {exc} -> energy threshold")
+        except Exception as exc:
+            print(f"[listen] VAD failed: {type(exc).__name__}: {exc} -> energy threshold")
+    started = time.time()
+    with source:
+        audio = recognizer.listen(source, timeout=timeout,
+                                  phrase_time_limit=phrase_limit)
+    return vad.Capture(
+        audio=audio,
+        speech_start=None,
+        speech_end=None,
+        end_reason=f"energy_pause({recognizer.pause_threshold:.2f}s)",
+        elapsed=time.time() - started,
+        engine="energy",
+    )
+
+
 def _listen_summary(recognizer: sr.Recognizer, phrase_limit: float, timeout: float,
-                    reason: str, elapsed: float, stt: float | None = None) -> str:
-    """One line per listen: the parameters in force, and why it ended."""
+                    reason: str, elapsed: float, stt: float | None = None,
+                    capture: "vad.Capture | None" = None,
+                    started_wall: float | None = None) -> str:
+    """One line per listen: when speech started and stopped, and why it ended."""
     stt_part = f"stt={stt:.2f}s " if stt is not None else ""
+    if capture is None:
+        heard_part = "speech=n/a listen=n/a engine=n/a ended=n/a "
+    else:
+        if capture.speech_start is None or capture.speech_end is None:
+            phrase = "speech=n/a "
+        else:
+            base = started_wall if started_wall is not None else time.time()
+            phrase = (
+                f"speech={_clock_time(base + capture.speech_start)}"
+                f"->{_clock_time(base + capture.speech_end)} "
+                f"({capture.speech_end - capture.speech_start:.2f}s) "
+            )
+        heard_part = (
+            f"{phrase}listen={capture.elapsed:.2f}s "
+            f"engine={capture.engine} ended={capture.end_reason} "
+        )
     return (
         f"[listen] pause={recognizer.pause_threshold:.2f}s "
         f"phrase_limit={phrase_limit:.1f}s timeout={timeout:.1f}s "
         f"non_speaking={recognizer.non_speaking_duration:.2f}s "
         f"dyn_energy={recognizer.dynamic_energy_threshold} "
-        f"energy={recognizer.energy_threshold:.0f} {stt_part}-> {reason} ({elapsed:.1f}s)"
+        f"energy={recognizer.energy_threshold:.0f} {heard_part}{stt_part}"
+        f"-> {reason} ({elapsed:.1f}s)"
     )
 
 
@@ -413,32 +470,38 @@ def listen(recognizer: sr.Recognizer, source: sr.Microphone, always_on: bool,
     reason = "unknown"
     speak_after = None
     stt_elapsed = None
+    capture = None
     try:
-        with source:
-            audio = recognizer.listen(source, timeout=timeout,
-                                      phrase_time_limit=phrase_limit)
-        try:
-            stt_started = time.time()
-            text = (recognizer.recognize_google(audio, language=LANG["stt"]) or "")
-            stt_elapsed = time.time() - stt_started
-            LAST_TIMING["stt"] = stt_elapsed
-            text = text.lower().strip()
-            reason = "heard" if text else "empty_transcript"
-        except sr.UnknownValueError:
-            reason = "not_understood"
-            STT_STATS["not_understood"] += 1
-            _log("", "stt_not_understood")
-        except sr.RequestError:
-            reason = "stt_error"
-            STT_STATS["errors"] += 1
-            _log("", "stt_error")
-            speak_after = "I can't reach the speech service — the network looks down."
+        capture = _capture_phrase(recognizer, source, timeout, phrase_limit)
+        audio = capture.audio
+        empty = isinstance(audio, sr.AudioData) and not audio.get_raw_data()
+        if empty:
+            # The window closed without a single voiced frame: nothing to send.
+            reason = "timeout_no_speech"
+            STT_STATS["no_speech"] += 1
+        else:
+            try:
+                stt_started = time.time()
+                text = (recognizer.recognize_google(audio, language=LANG["stt"]) or "")
+                stt_elapsed = time.time() - stt_started
+                LAST_TIMING["stt"] = stt_elapsed
+                text = text.lower().strip()
+                reason = "heard" if text else "empty_transcript"
+            except sr.UnknownValueError:
+                reason = "not_understood"
+                STT_STATS["not_understood"] += 1
+                _log("", "stt_not_understood")
+            except sr.RequestError:
+                reason = "stt_error"
+                STT_STATS["errors"] += 1
+                _log("", "stt_error")
+                speak_after = "I can't reach the speech service — the network looks down."
     except sr.WaitTimeoutError:
         reason = "timeout_no_speech"
         STT_STATS["no_speech"] += 1
 
     print(_listen_summary(recognizer, phrase_limit, timeout, reason,
-                          time.time() - started, stt_elapsed))
+                          time.time() - started, stt_elapsed, capture, started))
     if text:
         print(f"YOU: {text}")
     if speak_after:
@@ -948,7 +1011,9 @@ def main() -> None:
           f"phrase_limit={config.PHRASE_TIME_LIMIT:.1f}s "
           f"in_session_limit={config.SESSION_PHRASE_TIME_LIMIT:.1f}s "
           f"non_speaking={recognizer.non_speaking_duration:.2f}s "
-          f"dyn_energy={recognizer.dynamic_energy_threshold}")
+          f"dyn_energy={recognizer.dynamic_energy_threshold} "
+          f"end_of_phrase={'vad' if config.VAD_ENABLED else 'energy'} "
+          f"hangover={config.VAD_HANGOVER:.2f}s")
     print("Calibrating for ambient noise once — please stay quiet for a moment...")
     threshold = calibrate(recognizer, source, duration=1.0)
     print(f"[energy threshold: {threshold:.0f} — calibrated once at startup]")

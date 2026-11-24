@@ -57,3 +57,18 @@ DYNAMIC_ENERGY = os.getenv("DYNAMIC_ENERGY", "0").strip().lower() in (
 # Clamp for the calibrated threshold so a noisy room can't pin it out of range.
 ENERGY_MIN = float(os.getenv("ENERGY_MIN", "200"))
 ENERGY_MAX = float(os.getenv("ENERGY_MAX", "3500"))
+
+# --- End of phrase: voice activity, not loudness ---
+# The energy method above ends a phrase when the mic stays under a threshold
+# frozen at startup. In a room louder than that threshold the pause is never
+# seen and each listen runs to PHRASE_TIME_LIMIT instead (the 32-34s gaps in
+# command_log.jsonl). With VAD the phrase ends VAD_HANGOVER seconds after the
+# last voiced frame, at any room loudness. 0 = use the energy method.
+VAD_ENABLED = os.getenv("VAD_ENABLED", "1").strip().lower() in (
+    "1", "true", "yes", "on"
+)
+# Silence after the last voiced frame that ends the phrase. Must stay above the
+# longest pause inside a sentence: measured 480ms on synthesised speech.
+VAD_HANGOVER = float(os.getenv("VAD_HANGOVER", "0.7"))
+# 0 = most permissive, 3 = strictest about calling a frame non-speech.
+VAD_AGGRESSIVENESS = int(os.getenv("VAD_AGGRESSIVENESS", "2"))
