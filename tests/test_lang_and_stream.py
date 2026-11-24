@@ -45,34 +45,41 @@ class TestLanguageSwitch:
         assert "lang:tamil" in content
 
 
+class FakeClip:
+    def __init__(self, text):
+        self.text = text
+
+
+@pytest.fixture
+def spoken(monkeypatch):
+    """Record each sentence handed to playback, with no audio or network."""
+    said = []
+    monkeypatch.setattr(tts, "prefetch", lambda text: FakeClip(text))
+    monkeypatch.setattr(jarvis, "speak_clip", lambda clip: said.append(clip.text))
+    monkeypatch.setattr(jarvis, "_remember_turn", lambda *a, **k: None)
+    monkeypatch.setattr(jarvis.brain, "backend_name", lambda: "test")
+    return said
+
+
 class TestStreamingSplitter:
-    def test_sentences_spoken_individually(self):
+    def test_sentences_spoken_individually(self, spoken):
         chunks = iter(["Good day, sir. ", "An API is a set of rules. ", "Shall I explain further?"])
-        spoken = []
-        with patch("brain.ask_stream", return_value=chunks), \
-             patch.object(jarvis, "speak", side_effect=spoken.append), \
-             patch.object(jarvis, "_remember_turn"):
+        with patch("brain.ask_stream", return_value=chunks):
             jarvis.speak_brain_answer("explain api")
-        # Each complete sentence should be its own speak() call.
+        # Each complete sentence should be its own playback call.
         assert len(spoken) == 3
         assert spoken[0].startswith("Good day")
         assert spoken[-1].startswith("Shall I")
 
-    def test_trailing_fragment_without_punctuation(self):
+    def test_trailing_fragment_without_punctuation(self, spoken):
         chunks = iter(["No punctuation here"])
-        spoken = []
-        with patch("brain.ask_stream", return_value=chunks), \
-             patch.object(jarvis, "speak", side_effect=spoken.append), \
-             patch.object(jarvis, "_remember_turn"):
+        with patch("brain.ask_stream", return_value=chunks):
             jarvis.speak_brain_answer("hi")
         assert spoken == ["No punctuation here"]
 
-    def test_chunk_split_mid_sentence_buffers(self):
+    def test_chunk_split_mid_sentence_buffers(self, spoken):
         # Sentence boundary arriving across chunk boundary must still split once.
         chunks = iter(["First part of sentence", ". Second sentence."])
-        spoken = []
-        with patch("brain.ask_stream", return_value=chunks), \
-             patch.object(jarvis, "speak", side_effect=spoken.append), \
-             patch.object(jarvis, "_remember_turn"):
+        with patch("brain.ask_stream", return_value=chunks):
             jarvis.speak_brain_answer("q")
         assert spoken == ["First part of sentence.", "Second sentence."]

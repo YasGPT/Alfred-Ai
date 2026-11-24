@@ -98,6 +98,9 @@ LANG_PROFILES = {
 # STT health counters — logged so we can tell mic problems from noise.
 STT_STATS = {"not_understood": 0, "no_speech": 0, "errors": 0}
 
+# Seconds the last successful transcription took, reported in the [timing] line.
+LAST_TIMING = {"stt": None}
+
 
 class ListenResult(NamedTuple):
     """Outcome of one listen: the transcript (or None) and why it ended."""
@@ -147,6 +150,11 @@ def speak(text: str) -> None:
     if text == "__EXIT__":
         return
     tts.speak(text)
+
+
+def speak_clip(clip) -> str:
+    """Play one already-prefetched sentence (blocks until it finishes)."""
+    return tts.play_clip(clip)
 
 
 def _remember_turn(user_text: str, reply: str) -> None:
@@ -229,14 +237,15 @@ def calibrate(recognizer: sr.Recognizer, source: sr.Microphone,
 
 
 def _listen_summary(recognizer: sr.Recognizer, phrase_limit: float, timeout: float,
-                    reason: str, elapsed: float) -> str:
+                    reason: str, elapsed: float, stt: float | None = None) -> str:
     """One line per listen: the parameters in force, and why it ended."""
+    stt_part = f"stt={stt:.2f}s " if stt is not None else ""
     return (
         f"[listen] pause={recognizer.pause_threshold:.2f}s "
         f"phrase_limit={phrase_limit:.1f}s timeout={timeout:.1f}s "
         f"non_speaking={recognizer.non_speaking_duration:.2f}s "
         f"dyn_energy={recognizer.dynamic_energy_threshold} "
-        f"energy={recognizer.energy_threshold:.0f} -> {reason} ({elapsed:.1f}s)"
+        f"energy={recognizer.energy_threshold:.0f} {stt_part}-> {reason} ({elapsed:.1f}s)"
     )
 
 
@@ -255,12 +264,16 @@ def listen(recognizer: sr.Recognizer, source: sr.Microphone, always_on: bool,
     text = None
     reason = "unknown"
     speak_after = None
+    stt_elapsed = None
     try:
         with source:
             audio = recognizer.listen(source, timeout=timeout,
                                       phrase_time_limit=phrase_limit)
         try:
+            stt_started = time.time()
             text = (recognizer.recognize_google(audio, language=LANG["stt"]) or "")
+            stt_elapsed = time.time() - stt_started
+            LAST_TIMING["stt"] = stt_elapsed
             text = text.lower().strip()
             reason = "heard" if text else "empty_transcript"
         except sr.UnknownValueError:
@@ -277,7 +290,7 @@ def listen(recognizer: sr.Recognizer, source: sr.Microphone, always_on: bool,
         STT_STATS["no_speech"] += 1
 
     print(_listen_summary(recognizer, phrase_limit, timeout, reason,
-                          time.time() - started))
+                          time.time() - started, stt_elapsed))
     if text:
         print(f"YOU: {text}")
     if speak_after:
@@ -483,25 +496,62 @@ def save_memory(memory: list) -> None:
         json.dump(memory, f, indent=2)
 
 
+def _timing_line(stt: float | None, first_token: float | None,
+                 first_audio: float | None, total: float, backend: str) -> str:
+    """One line per answer: where the turn's time went."""
+    def fmt(value: float | None) -> str:
+        return "n/a" if value is None else f"{value:.2f}s"
+
+    return (
+        f"[timing] stt={fmt(stt)} first_token={fmt(first_token)} "
+        f"first_audio={fmt(first_audio)} total={fmt(total)} backend={backend}"
+    )
+
+
 def speak_brain_answer(prompt: str) -> None:
-    """Stream the brain reply sentence-by-sentence — Alfred starts talking
-    at time-to-first-token instead of waiting for the whole answer."""
+    """Stream the brain reply, speaking each sentence while the next is
+    synthesized: only one sentence is ever kept ahead of playback, so the
+    next clip's download overlaps the current clip's audio."""
+    started = time.time()
+    stt = LAST_TIMING.get("stt")
+    backend = brain.backend_name()
     buf = ""
     parts = []
-    for piece in brain.ask_stream(prompt, history=list(HISTORY)):
-        parts.append(piece)
-        buf += piece
-        while True:
-            m = _SENTENCE_END.search(buf)
-            if not m:
-                break
-            sent = buf[: m.end()].strip()
-            buf = buf[m.end():]
-            if sent:
-                speak(sent)
-    tail = buf.strip()
-    if tail:
-        speak(tail)
+    pending = []            # prefetched clips, at most one ahead of playback
+    first_token = None
+    first_audio = None
+
+    def play_next() -> None:
+        nonlocal first_audio
+        clip = pending.pop(0)
+        if first_audio is None:
+            first_audio = time.time() - started
+        speak_clip(clip)
+
+    try:
+        for piece in brain.ask_stream(prompt, history=list(HISTORY)):
+            if first_token is None:
+                first_token = time.time() - started
+            parts.append(piece)
+            buf += piece
+            while True:
+                m = _SENTENCE_END.search(buf)
+                if not m:
+                    break
+                sent = buf[: m.end()].strip()
+                buf = buf[m.end():]
+                if sent:
+                    pending.append(tts.prefetch(sent))
+                    if len(pending) >= 2:
+                        play_next()
+        tail = buf.strip()
+        if tail:
+            pending.append(tts.prefetch(tail))
+        while pending:
+            play_next()
+    finally:
+        print(_timing_line(stt, first_token, first_audio,
+                           time.time() - started, backend))
     _remember_turn(prompt, "".join(parts).strip())
 
 

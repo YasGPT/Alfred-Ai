@@ -101,6 +101,26 @@ The reason is one of `heard`, `empty_transcript`, `not_understood`,
 Whichever key is present wins; the order is Gemini → Groq → Ollama → built-in.
 If a backend fails mid-reply, Alfred falls back to the built-in responses.
 
+### Timing
+
+Every spoken AI answer ends with one timing line, so lag can be attributed
+instead of guessed at:
+
+```
+[timing] stt=0.42s first_token=0.95s first_audio=2.10s total=6.31s backend=Gemini (gemini-3.5-flash-lite)
+```
+
+- `stt` — transcription time (`recognize_google`), also shown in the
+  `[listen]` line as `stt=`.
+- `first_token` — from the start of the turn to the first streamed token.
+- `first_audio` — from the start of the turn to the first sentence playing.
+- `total` — the whole turn, including the last sentence finishing.
+- `backend` — the brain that answered.
+
+`n/a` means that stage never happened (nothing was heard, or the answer was
+empty). Speech is pipelined: the next sentence is synthesized while the
+current one plays, so `first_audio` no longer waits for the whole reply.
+
 ## Voice
 
 Default TTS is **edge-tts** neural voice (`en-GB-RyanNeural`). Change via `.env`:
@@ -111,7 +131,9 @@ JARVIS_RATE=+10%
 JARVIS_PITCH=+5Hz
 ```
 
-Falls back to Windows SAPI voices if edge-tts fails.
+Falls back to Windows SAPI voices if edge-tts synthesis fails for that
+sentence. Synthesis and playback are separate stages, so the next sentence's
+audio is generated while the current one is being spoken.
 
 ## Commands
 
