@@ -151,11 +151,22 @@ def _gemini_contents(prompt: str, history: list | None) -> list:
     return contents
 
 
+def _gemini_headers() -> dict:
+    """Auth for every Gemini call: the key rides in a header, not the URL.
+
+    Google's API overview (ai.google.dev/gemini-api/docs/api-overview) says
+    requests must send x-goog-api-key, and its API-key best-practice page
+    warns that a key in the query string leaks through URL scans and logs.
+    """
+    return {"x-goog-api-key": GEMINI_API_KEY}
+
+
 def _chat_gemini_stream(prompt: str, history: list | None,
                         model: str | None = None, timeout: float = 30):
     model = model or GEMINI_MODEL
     resp = requests.post(
-        f"{GEMINI_URL}/{model}:streamGenerateContent?alt=sse&key={GEMINI_API_KEY}",
+        f"{GEMINI_URL}/{model}:streamGenerateContent?alt=sse",
+        headers=_gemini_headers(),
         json={
             "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
             "contents": _gemini_contents(prompt, history),
@@ -236,7 +247,9 @@ def _redact(text: str) -> str:
         return text
     if GEMINI_API_KEY:
         text = text.replace(GEMINI_API_KEY, "<redacted>")
-    return re.sub(r"(key=)[^&\s'\"]+", r"\1<redacted>", text)
+    text = re.sub(r"(key=)[^&\s'\"]+", r"\1<redacted>", text)
+    return re.sub(r"(x-goog-api-key['\"]?\s*[:=]\s*['\"]?)[^'\"\s,}]+",
+                  r"\1<redacted>", text, flags=re.IGNORECASE)
 
 
 def list_gemini_models(chat_only: bool = True) -> list[str]:
@@ -245,7 +258,8 @@ def list_gemini_models(chat_only: bool = True) -> list[str]:
         raise RuntimeError("GEMINI_API_KEY is not set")
     resp = requests.get(
         GEMINI_URL,
-        params={"pageSize": 200, "key": GEMINI_API_KEY},
+        params={"pageSize": 200},
+        headers=_gemini_headers(),
         timeout=15,
     )
     resp.raise_for_status()

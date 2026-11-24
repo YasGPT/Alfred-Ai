@@ -95,7 +95,10 @@ The reason is one of `heard`, `empty_transcript`, `not_understood`,
 
 1. **Gemini** — set `GEMINI_API_KEY` (from https://aistudio.google.com).
    Fastest in testing; replies stream in token by token. Model is
-   `GEMINI_MODEL` (default `gemini-3.5-flash-lite`).
+   `GEMINI_MODEL` (default `gemini-3.5-flash-lite`). The key goes in an
+   `x-goog-api-key` header, never the URL (Google's documented form, and its
+   key best-practice page warns against query-string keys). Every error
+   message, print and log line is redacted before it can carry the key.
 2. **Groq** — set a free `GROQ_API_KEY` from https://console.groq.com.
 3. **Ollama** — if `http://localhost:11434` is running, uses your local model
    (`ollama pull llama3.2`).

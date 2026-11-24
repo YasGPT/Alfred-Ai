@@ -125,8 +125,10 @@ def _log(heard: str, action: str, **extra) -> None:
             "action": action,
         }
         entry.update(extra)
+        # Belt and braces: nothing written to the log may carry the API key.
+        line = brain._redact(json.dumps(entry))
         with open(LOG_FILE, "a", encoding="utf-8") as f:
-            f.write(json.dumps(entry) + "\n")
+            f.write(line + "\n")
     except Exception:
         pass
 

@@ -61,7 +61,8 @@ def test_lists_only_text_chat_models(monkeypatch):
                       return_value=FakeResp(payload=_models_payload())) as get:
         names = brain.list_gemini_models()
     assert names == ["gemini-3.5-flash", "gemini-3.5-flash-lite"]
-    assert get.call_args[1]["params"]["key"] == "test-key"
+    assert get.call_args[1]["params"] == {"pageSize": 200}
+    assert get.call_args[1]["headers"]["x-goog-api-key"] == "test-key"
 
 
 def test_listing_keeps_non_chat_models_when_asked(monkeypatch):
