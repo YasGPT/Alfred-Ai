@@ -6,6 +6,7 @@ Priority:
   3. Built-in command responses (always works offline)
 """
 
+import json
 import os
 import urllib.request
 
@@ -28,6 +29,9 @@ SYSTEM_PROMPT = (
     "wit and impeccable manners — never slangy, never overfamiliar. "
     "Keep replies to one or two sentences unless asked for more, "
     "since they will be spoken aloud. "
+    "You have no knowledge of your own software, audio, or hardware "
+    "internals — if asked about them, say honestly that you don't know "
+    "rather than guessing. "
     "You are discreet, dependable, and always ready to be of service. "
     f"Always refer to yourself as {ASSISTANT_NAME}."
 )
@@ -106,14 +110,72 @@ def _fallback(prompt: str) -> str:
     )
 
 
+def _chat_ollama_stream(prompt: str, history: list | None):
+    resp = requests.post(
+        f"{OLLAMA_URL}/api/chat",
+        json={
+            "model": OLLAMA_MODEL,
+            "messages": _build_messages(prompt, history),
+            "stream": True,
+            "options": {"num_predict": 150},
+        },
+        timeout=120,
+        stream=True,
+    )
+    resp.raise_for_status()
+    for line in resp.iter_lines():
+        if not line:
+            continue
+        chunk = json.loads(line)
+        piece = chunk.get("message", {}).get("content", "")
+        if piece:
+            yield piece
+        if chunk.get("done"):
+            break
+
+
+def _chat_groq_stream(prompt: str, history: list | None):
+    resp = requests.post(
+        GROQ_URL,
+        headers={
+            "Authorization": f"Bearer {GROQ_API_KEY}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": GROQ_MODEL,
+            "messages": _build_messages(prompt, history),
+            "max_tokens": 150,
+            "temperature": 0.7,
+            "stream": True,
+        },
+        timeout=30,
+        stream=True,
+    )
+    resp.raise_for_status()
+    for line in resp.iter_lines():
+        if not line:
+            continue
+        line = line.decode("utf-8")
+        if not line.startswith("data:"):
+            continue
+        payload = line[5:].strip()
+        if payload == "[DONE]":
+            break
+        chunk = json.loads(payload)
+        piece = chunk["choices"][0]["delta"].get("content", "")
+        if piece:
+            yield piece
+
+
 def detect_backend() -> str:
     global _backend
     if _backend:
         return _backend
-    if _check_ollama():
-        _backend = "ollama"
-    elif GROQ_API_KEY:
+    # Groq is preferred when a key exists — much lower latency than local.
+    if GROQ_API_KEY:
         _backend = "groq"
+    elif _check_ollama():
+        _backend = "ollama"
     else:
         _backend = "builtin"
     return _backend
@@ -125,16 +187,32 @@ def ask(prompt: str, history: list | None = None) -> str:
     `history` is a list of {"role": "user"|"assistant", "content": str}
     messages (last MAX_HISTORY_TURNS exchanges are sent to the LLM).
     """
+    return "".join(ask_stream(prompt, history))
+
+
+def ask_stream(prompt: str, history: list | None = None):
+    """Yield reply text chunks as they arrive (for sentence-by-sentence TTS).
+
+    Falls back to the built-in responder if the LLM backend fails.
+    """
     backend = detect_backend()
-    try:
-        if backend == "ollama":
-            return _chat_ollama(prompt, history)
-        if backend == "groq":
-            return _chat_groq(prompt, history)
-    except Exception:
-        # If the LLM backend hiccups, degrade gracefully to built-in.
-        pass
-    return _fallback(prompt)
+    streamer = None
+    if backend == "groq":
+        streamer = lambda: _chat_groq_stream(prompt, history)
+    elif backend == "ollama":
+        streamer = lambda: _chat_ollama_stream(prompt, history)
+
+    if streamer is not None:
+        got = False
+        try:
+            for piece in streamer():
+                got = True
+                yield piece
+            if got:
+                return
+        except Exception:
+            pass
+    yield _fallback(prompt)
 
 
 def backend_name() -> str:
