@@ -198,3 +198,24 @@ def test_models_mode_reports_a_failed_model(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "FAILED" in out
     assert "Failed: gemini-gone" in out
+
+
+def test_stream_keeps_every_part_of_a_chunk(monkeypatch):
+    monkeypatch.setattr(brain, "GEMINI_API_KEY", "test-key")
+    lines = [
+        b'data: {"candidates":[{"content":{"parts":[{"text":"First half, "},{"text":"second half."}]}}]}',
+    ]
+    with patch.object(brain.requests, "post", return_value=FakeResp(lines=lines)):
+        text = "".join(brain._chat_gemini_stream("q", None, model="m"))
+    assert text == "First half, second half."
+
+
+def test_stream_skips_hidden_thinking_parts(monkeypatch):
+    monkeypatch.setattr(brain, "GEMINI_API_KEY", "test-key")
+    lines = [
+        b'data: {"candidates":[{"content":{"parts":[{"text":"weigh the options","thought":true},{"text":"The answer."}]}}]}',
+        b'data: {"candidates":[{"content":{"parts":[{"thoughtSignature":"abc"}]}}]}',
+    ]
+    with patch.object(brain.requests, "post", return_value=FakeResp(lines=lines)):
+        text = "".join(brain._chat_gemini_stream("q", None, model="m"))
+    assert text == "The answer."

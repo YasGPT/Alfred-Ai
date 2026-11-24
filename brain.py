@@ -168,6 +168,24 @@ def _gemini_contents(prompt: str, history: list | None) -> list:
     return contents
 
 
+def _chunk_text(chunk: dict) -> str:
+    """The visible text in one streamed chunk.
+
+    A chunk can carry several parts, and thinking models add parts marked
+    `thought` that must not be spoken. Reading only parts[0] silently dropped
+    text from the answer - the four-prompt benchmark is what exposed it.
+    """
+    try:
+        parts = chunk["candidates"][0]["content"]["parts"]
+    except (KeyError, IndexError, TypeError):
+        return ""
+    return "".join(
+        part.get("text") or ""
+        for part in parts
+        if not part.get("thought")
+    )
+
+
 def _gemini_headers() -> dict:
     """Auth for every Gemini call: the key rides in a header, not the URL.
 
@@ -202,11 +220,7 @@ def _chat_gemini_stream(prompt: str, history: list | None,
         payload = line[5:].strip()
         if not payload:
             continue
-        chunk = json.loads(payload)
-        try:
-            piece = chunk["candidates"][0]["content"]["parts"][0].get("text", "")
-        except (KeyError, IndexError):
-            continue
+        piece = _chunk_text(json.loads(payload))
         if piece:
             yield piece
 
