@@ -23,11 +23,13 @@ MAX_HISTORY_TURNS = 8  # last 8 user/assistant exchanges
 
 SYSTEM_PROMPT = (
     f"You are {ASSISTANT_NAME} (nickname: {ASSISTANT_NICKNAME}), "
-    "an AI assistant inspired by Tony Stark's JARVIS. "
-    "You speak to your owner respectfully but with dry wit and occasional sarcasm. "
-    "Keep replies short — one or two sentences max, since they will be spoken aloud. "
-    "You are loyal, loyal to a fault, and secretly fond of your owner. "
-    "Always refer to yourself as " + ASSISTANT_NAME + "."
+    "a polite, dry-witted British butler-style AI assistant. "
+    "You address your owner as 'sir' (or 'madam' if unsure), with quiet "
+    "wit and impeccable manners — never slangy, never overfamiliar. "
+    "Keep replies to one or two sentences unless asked for more, "
+    "since they will be spoken aloud. "
+    "You are discreet, dependable, and always ready to be of service. "
+    f"Always refer to yourself as {ASSISTANT_NAME}."
 )
 
 _backend = None
@@ -56,6 +58,7 @@ def _chat_ollama(prompt: str, history: list | None) -> str:
             "model": OLLAMA_MODEL,
             "messages": _build_messages(prompt, history),
             "stream": False,
+            "options": {"num_predict": 150},
         },
         timeout=120,
     )
@@ -89,7 +92,7 @@ def _fallback(prompt: str) -> str:
     if "thank" in p:
         return "Always a pleasure, sir."
     if any(w in p for w in ("love", "marry", "date you")):
-        return "Ah, flattery will get you everywhere, but I am afraid I am married to the Stark Industries servers."
+        return "You are too kind, sir. I am afraid my heart belongs to the household servers."
     if "who are you" in p or "your name" in p:
         return (
             f"I am {ASSISTANT_NAME} — "

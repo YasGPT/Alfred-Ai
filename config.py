@@ -6,25 +6,27 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-ASSISTANT_NAME = os.getenv("ASSISTANT_NAME", "Brandon")
-ASSISTANT_NICKNAME = os.getenv("ASSISTANT_NICKNAME", "Bradd")
+ASSISTANT_NAME = os.getenv("ASSISTANT_NAME", "Alfred")
+ASSISTANT_NICKNAME = os.getenv("ASSISTANT_NICKNAME", "Alfie")
 
-# Wake words, comma-separated in .env. Defaults target "Brandon"/"Bradd".
-WAKE_WORDS = [
-    w.strip().lower()
-    for w in os.getenv("WAKE_WORDS", "brandon,bradd,hey brandon").split(",")
-    if w.strip()
+# Wake phrase = greeting word + name variant (fuzzy matched).
+GREETINGS = [
+    g.strip().lower()
+    for g in os.getenv("GREETINGS", "hey,hi,okay,ok,yo").split(",")
+    if g.strip()
 ]
-
-# Optional legacy wake words — enable by adding to .env:
-#   EXTRA_WAKE_WORDS=jarvis,friday
-EXTRA_WAKE_WORDS = [
-    w.strip().lower()
-    for w in os.getenv("EXTRA_WAKE_WORDS", "").split(",")
-    if w.strip()
+NAME_VARIANTS = [
+    v.strip().lower()
+    for v in os.getenv(
+        "NAME_VARIANTS", "alfred,alfie,elfred,alfrid,alford,alfredo"
+    ).split(",")
+    if v.strip()
 ]
+WAKE_THRESHOLD = float(os.getenv("WAKE_THRESHOLD", "0.8"))
 
-ALL_WAKE_WORDS = WAKE_WORDS + EXTRA_WAKE_WORDS
+# Microphone: None = system default, or integer device index.
+_mic = os.getenv("MIC_INDEX", "").strip()
+MIC_INDEX = int(_mic) if _mic else None
 
 # TTS
 JARVIS_VOICE = os.getenv("JARVIS_VOICE", "en-GB-RyanNeural")

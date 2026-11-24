@@ -37,13 +37,17 @@ class TestCommands:
         assert "notepad" in reply.lower()
         popen.assert_called_once()
 
-    def test_wake_word_stripped_before_matching(self):
-        # Regression: "brandon what time is it" used to fall through to the AI.
-        reply = jarvis.handle_command("brandon what time is it")
+    def test_wake_phrase_stripped_before_matching(self):
+        # Callers strip via wake.detect_wake; verify the remainder hits commands.
+        import wake
+        matched, rem = wake.detect_wake("hey alfred what time is it")
+        assert matched and "time" in rem
+        reply = jarvis.handle_command(rem)
         assert reply and "time is" in reply.lower()
 
-    def test_bare_wake_word(self):
-        assert jarvis.handle_command("bradd") == "Yes, sir?"
+    def test_bare_name_is_not_a_command(self):
+        # "alfie" alone is not a built-in command — falls through to AI.
+        assert jarvis.handle_command("alfie") is None
 
     def test_joke_fallback_offline(self):
         with patch.object(jarvis.requests, "get", side_effect=Exception("offline")):
@@ -96,7 +100,7 @@ class TestConfirmationGate:
 
     def test_requires_wake_word(self):
         reply = self._arm(wake_heard=False)
-        assert "wake word" in reply.lower()
+        assert "wake phrase" in reply.lower()
         assert jarvis.PENDING["action"] is None
 
     def test_arms_with_wake_word(self):
@@ -137,5 +141,5 @@ class TestConfirmationGate:
         # Even if somehow armed, confirmation requires wake_heard context.
         jarvis.PENDING.update(action="shutdown", expires=time.time() + 10, wake_heard=False)
         reply = jarvis.handle_command("confirm", wake_heard=True)
-        assert "wake word" in reply.lower()
+        assert "wake phrase" in reply.lower()
         assert jarvis.PENDING["action"] is None

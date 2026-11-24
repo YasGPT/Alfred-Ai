@@ -42,9 +42,6 @@ class OpenWakeWordDetector:
                 ".tflite model there (see README)."
             )
         self.model = Model(wakeword_models=[path], inference_framework="onnx")
-        self._frame_size = self.model.predict(
-            __import__("numpy").zeros(self.model.settings("target_frames") * 1280, dtype="float32")
-        ) if False else None  # placeholder, frame size set in listen loop
 
     def listen(self, timeout: float = 8.0) -> bool:
         """Block until wake word detected or timeout. Returns True if heard."""
