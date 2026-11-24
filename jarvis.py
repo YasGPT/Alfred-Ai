@@ -419,7 +419,8 @@ def _session_utterance(recognizer, source, text: str) -> None:
         _exit_sequence()
 
 
-def active_session(recognizer, source, first: str | None = None, timeout: int = 120) -> None:
+def active_session(recognizer, source, first: str | None = None,
+                   timeout: int = config.SESSION_TIMEOUT) -> None:
     """After wake phrase: keep listening and answering for `timeout` seconds."""
     deadline = time.time() + timeout
     pending = first

@@ -24,6 +24,9 @@ NAME_VARIANTS = [
 ]
 WAKE_THRESHOLD = float(os.getenv("WAKE_THRESHOLD", "0.8"))
 
+# Active-session window after the wake phrase (seconds).
+SESSION_TIMEOUT = int(os.getenv("SESSION_TIMEOUT", "60"))
+
 # Microphone: None = system default, or integer device index.
 _mic = os.getenv("MIC_INDEX", "").strip()
 MIC_INDEX = int(_mic) if _mic else None

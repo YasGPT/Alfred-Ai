@@ -20,6 +20,15 @@ class TestWakePositives:
         m, _ = wake.detect_wake("hey elfred")
         assert m
 
+    def test_hello_alfred(self):
+        m, rem = wake.detect_wake("hello alfred what time is it")
+        assert m and rem == "what time is it"
+
+    def test_hello_alone_still_negative(self):
+        # "hello" is a greeting but needs a name after it.
+        m, _ = wake.detect_wake("hello")
+        assert not m
+
     def test_fuzzy_variant(self):
         # "alferd" isn't a listed variant — fuzzy match should catch it.
         m, _ = wake.detect_wake("hey alferd")
