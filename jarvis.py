@@ -5,6 +5,8 @@ Usage:
     python jarvis.py --always   # always listening, no wake phrase needed
     python jarvis.py --text     # type commands instead of speaking
     python jarvis.py --list-mics# show available microphones and exit
+    python jarvis.py --models   # list the Gemini models your key can use
+    python jarvis.py --models test ["question"] [model ...]  # compare them
 """
 
 import json
@@ -160,6 +162,67 @@ def speak_clip(clip) -> str:
 def _remember_turn(user_text: str, reply: str) -> None:
     HISTORY.append({"role": "user", "content": user_text})
     HISTORY.append({"role": "assistant", "content": reply})
+
+
+def _models_mode(argv: list[str]) -> None:
+    """`--models` lists Gemini models the key can use; `--models test` times them.
+
+    Usage:
+        python jarvis.py --models
+        python jarvis.py --models test ["question"] [model ...]
+    """
+    rest = [a for a in argv[1:] if a != "--models"]
+    if not rest:
+        try:
+            names = brain.list_gemini_models()
+        except Exception as exc:
+            print(f"Couldn't list Gemini models: {brain._redact(str(exc))}")
+            return
+        print(f"{len(names)} text models this key can use "
+              f"(active: {brain.GEMINI_MODEL}):")
+        for name in names:
+            mark = "*" if name == brain.GEMINI_MODEL else " "
+            print(f" {mark} {name}")
+        print("\nCompare them: python jarvis.py --models test \"what is an API\"")
+        return
+
+    if rest[0] != "test":
+        print('Usage: python jarvis.py --models | --models test ["question"] [model ...]')
+        return
+
+    args = rest[1:]
+    prompt = args[0] if args else brain.DEFAULT_BENCH_PROMPT
+    models = args[1:]
+    if not models:
+        try:
+            models = brain.default_bench_models()
+        except Exception as exc:
+            print(f"Couldn't list Gemini models: {brain._redact(str(exc))}")
+            return
+
+    print(f"Question: {prompt}")
+    print(f"Timing {len(models)} model(s); each row prints when it finishes.\n")
+    results = []
+    for model in models:
+        result = brain.bench_model(model, prompt)
+        results.append(result)
+        if result["error"]:
+            print(f"{model:<32} FAILED  {result['error']}", flush=True)
+            continue
+        print(f"{model:<32} ttft={result['ttft']:.2f}s "
+              f"total={result['total']:.2f}s "
+              f"chars={result['chars']}", flush=True)
+        print(f"    {result['reply']}", flush=True)
+
+    ok = sorted((r for r in results if not r["error"]), key=lambda r: r["ttft"])
+    if ok:
+        print("\nFastest first:")
+        for r in ok:
+            print(f"  {r['ttft']:.2f}s to first token  {r['total']:.2f}s total  {r['model']}")
+    failed = [r["model"] for r in results if r["error"]]
+    if failed:
+        print(f"\nFailed: {', '.join(failed)}")
+    print(f"\nSet GEMINI_MODEL in .env to the one you like ({brain.GEMINI_MODEL} now).")
 
 
 def _list_microphones() -> None:
@@ -743,6 +806,10 @@ def main() -> None:
 
     if "--list-mics" in sys.argv:
         _list_microphones()
+        return
+
+    if "--models" in sys.argv:
+        _models_mode(sys.argv)
         return
 
     tts.warmup()

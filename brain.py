@@ -8,6 +8,8 @@ Priority:
 
 import json
 import os
+import re
+import time
 import urllib.request
 
 import requests
@@ -149,15 +151,17 @@ def _gemini_contents(prompt: str, history: list | None) -> list:
     return contents
 
 
-def _chat_gemini_stream(prompt: str, history: list | None):
+def _chat_gemini_stream(prompt: str, history: list | None,
+                        model: str | None = None, timeout: float = 30):
+    model = model or GEMINI_MODEL
     resp = requests.post(
-        f"{GEMINI_URL}/{GEMINI_MODEL}:streamGenerateContent?alt=sse&key={GEMINI_API_KEY}",
+        f"{GEMINI_URL}/{model}:streamGenerateContent?alt=sse&key={GEMINI_API_KEY}",
         json={
             "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
             "contents": _gemini_contents(prompt, history),
             "generationConfig": {"maxOutputTokens": 150},
         },
-        timeout=30,
+        timeout=timeout,
         stream=True,
     )
     resp.raise_for_status()
@@ -210,6 +214,85 @@ def _chat_groq_stream(prompt: str, history: list | None):
         piece = chunk["choices"][0]["delta"].get("content", "")
         if piece:
             yield piece
+
+
+# Model families this key can call that are not chat brains: images, speech,
+# research agents, embeddings and the like.
+_NON_CHAT = (
+    "image", "tts", "transcribe", "lyria", "robotics", "computer-use",
+    "deep-research", "antigravity", "nano-banana", "embedding",
+)
+
+DEFAULT_BENCH_PROMPT = "What is an API? Answer in two short sentences."
+
+
+def _redact(text: str) -> str:
+    """Strip the API key out of anything we are about to print.
+
+    requests puts the whole URL in its exception message, and the Gemini URL
+    carries the key, so a failed benchmark would otherwise print it.
+    """
+    if not text:
+        return text
+    if GEMINI_API_KEY:
+        text = text.replace(GEMINI_API_KEY, "<redacted>")
+    return re.sub(r"(key=)[^&\s'\"]+", r"\1<redacted>", text)
+
+
+def list_gemini_models(chat_only: bool = True) -> list[str]:
+    """Model names this key can generate text with, straight from the API."""
+    if not GEMINI_API_KEY:
+        raise RuntimeError("GEMINI_API_KEY is not set")
+    resp = requests.get(
+        GEMINI_URL,
+        params={"pageSize": 200, "key": GEMINI_API_KEY},
+        timeout=15,
+    )
+    resp.raise_for_status()
+    names = []
+    for m in resp.json().get("models", []):
+        if "generateContent" not in m.get("supportedGenerationMethods", []):
+            continue
+        name = m["name"].split("/")[-1]
+        if chat_only and any(k in name for k in _NON_CHAT):
+            continue
+        names.append(name)
+    return sorted(names)
+
+
+def default_bench_models() -> list[str]:
+    """The flash-family models worth timing, plus whichever one is configured."""
+    models = [n for n in list_gemini_models() if "flash" in n and "preview" not in n]
+    if GEMINI_MODEL not in models:
+        models.append(GEMINI_MODEL)
+    return models
+
+
+def bench_model(model: str, prompt: str | None = None,
+                timeout: float = 30) -> dict:
+    """Ask one Gemini model and time it the way a voice turn is timed."""
+    prompt = prompt or DEFAULT_BENCH_PROMPT
+    started = time.perf_counter()
+    first = None
+    pieces = []
+    error = None
+    try:
+        for piece in _chat_gemini_stream(prompt, None, model=model, timeout=timeout):
+            if first is None:
+                first = time.perf_counter() - started
+            pieces.append(piece)
+    except Exception as exc:
+        error = _redact(f"{type(exc).__name__}: {exc}".strip())
+    total = time.perf_counter() - started
+    reply = "".join(pieces).strip()
+    return {
+        "model": model,
+        "ttft": first,
+        "total": total,
+        "chars": len(reply),
+        "reply": reply,
+        "error": error or (None if reply else "empty reply"),
+    }
 
 
 def detect_backend() -> str:

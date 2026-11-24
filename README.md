@@ -17,6 +17,8 @@ python jarvis.py            # wake-phrase mode: say "Hey Alfred" to activate
 python jarvis.py --always   # always listening (no wake phrase needed)
 python jarvis.py --text     # type commands instead of speaking (good for testing)
 python jarvis.py --list-mics# show microphones and their device indices
+python jarvis.py --models   # list the Gemini models your key can use
+python jarvis.py --models test ["question"] [model ...]  # compare speed + answers
 ```
 
 Wake phrase = a greeting ("hey", "hi", "okay", "ok", "yo") + your name.
@@ -92,7 +94,8 @@ The reason is one of `heard`, `empty_transcript`, `not_understood`,
 ## AI brain (auto-detected)
 
 1. **Gemini** — set `GEMINI_API_KEY` (from https://aistudio.google.com).
-   Fastest in testing; replies stream in token by token.
+   Fastest in testing; replies stream in token by token. Model is
+   `GEMINI_MODEL` (default `gemini-3.5-flash-lite`).
 2. **Groq** — set a free `GROQ_API_KEY` from https://console.groq.com.
 3. **Ollama** — if `http://localhost:11434` is running, uses your local model
    (`ollama pull llama3.2`).
@@ -100,6 +103,28 @@ The reason is one of `heard`, `empty_transcript`, `not_understood`,
 
 Whichever key is present wins; the order is Gemini → Groq → Ollama → built-in.
 If a backend fails mid-reply, Alfred falls back to the built-in responses.
+
+### Choosing a Gemini model
+
+Which models your key can actually use is asked from the API, never guessed:
+
+```bash
+python jarvis.py --models          # every text model this key can call
+```
+
+To compare speed and answer quality, ask the same question of several models
+(the same prompt each time, timed like a voice turn — time to first token and
+total):
+
+```bash
+python jarvis.py --models test "What is an API? Two short sentences."
+python jarvis.py --models test "What is an API?" gemini-3.5-flash-lite gemini-3.6-flash
+```
+
+With no model names it tests the flash family plus the one in `GEMINI_MODEL`.
+Each row prints as soon as it finishes, then a fastest-first summary; failures
+(503, timeout, quota) are reported per model and the API key is always
+redacted. Set `GEMINI_MODEL` in `.env` to whichever you preferred.
 
 ### Timing
 
