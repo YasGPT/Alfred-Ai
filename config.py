@@ -44,6 +44,10 @@ PAUSE_THRESHOLD = float(os.getenv("PAUSE_THRESHOLD", "1.1"))
 PHRASE_TIME_LIMIT = float(os.getenv("PHRASE_TIME_LIMIT", "6"))
 # In-session utterances are whole questions — allow more room.
 SESSION_PHRASE_TIME_LIMIT = float(os.getenv("SESSION_PHRASE_TIME_LIMIT", "30"))
+# Longest single listen inside a session; also capped by the time left.
+SESSION_LISTEN_TIMEOUT = float(os.getenv("SESSION_LISTEN_TIMEOUT", "15"))
+# Extra window granted after a misheard utterance, so it can't end a session.
+SESSION_MISS_GRACE = float(os.getenv("SESSION_MISS_GRACE", "10"))
 # Adaptive energy tracking re-derived the threshold mid-conversation
 # (801 -> 1772) and left the mic deaf after a quiet reply. Off by default:
 # the mic is calibrated once at startup and on "recalibrate" instead.

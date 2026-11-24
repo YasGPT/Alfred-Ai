@@ -482,31 +482,73 @@ def _session_utterance(recognizer, source, text: str) -> None:
         _exit_sequence()
 
 
+def _log_session(event: str, reason: str) -> None:
+    """Record a session start/end and why, in command_log.jsonl."""
+    _log("", f"session:{event}:{reason}")
+
+
 def active_session(recognizer, source, first: str | None = None,
-                   timeout: int = config.SESSION_TIMEOUT) -> None:
-    """After wake phrase: keep listening and answering for `timeout` seconds."""
+                   timeout: float | None = None) -> str:
+    """After the wake phrase: keep listening and answering until idle.
+
+    The deadline is refreshed *after* Alfred finishes speaking, so his own
+    reply time never eats the window. A misheard utterance never ends the
+    session. Returns the end reason ('idle_timeout' | 'interrupted' | 'exit').
+    """
+    if timeout is None:
+        timeout = config.SESSION_TIMEOUT
     deadline = time.time() + timeout
     pending = first
-    while time.time() < deadline:
-        if pending is not None:
-            text, pending = pending, None
-        else:
-            # Generous listen window — Alfred doesn't doze off after 3s.
-            result = listen(recognizer, source, always_on=True, timeout=15,
-                            phrase_limit=config.SESSION_PHRASE_TIME_LIMIT)
-            text = result.text
-            if not text:
+    reason = "idle_timeout"
+    _log_session("start", "wake_phrase")
+    print(f"[session start — quiet for {timeout:.0f}s ends it]")
+
+    try:
+        while True:
+            if pending is None and time.time() >= deadline:
+                break
+            if pending is not None:
+                text, pending = pending, None
+            else:
+                # Never listen far past the deadline.
+                remaining = max(2.0, deadline - time.time())
+                result = listen(
+                    recognizer, source, always_on=True,
+                    timeout=min(config.SESSION_LISTEN_TIMEOUT, remaining),
+                    phrase_limit=config.SESSION_PHRASE_TIME_LIMIT,
+                )
+                if result.reason == "not_understood":
+                    # Garble must not end the session: grant a grace window
+                    # so the next attempt isn't cut short.
+                    deadline = max(deadline, time.time() + config.SESSION_MISS_GRACE)
+                    continue
+                if result.text is None:
+                    if time.time() >= deadline:
+                        break
+                    continue
+                text = result.text
+            # Re-arming with the wake phrase extends the session window.
+            matched, remainder = wake.detect_wake(text, session_active=True)
+            if matched and not remainder:
+                speak("Yes, sir?")
+                _log(text, "wake")
+                deadline = time.time() + timeout
                 continue
-        # Re-arming with the wake phrase extends the session window.
-        matched, remainder = wake.detect_wake(text, session_active=True)
-        if matched and not remainder:
-            speak("Yes, sir?")
-            _log(text, "wake")
+            if matched:
+                text = remainder
+            _session_utterance(recognizer, source, text)
+            # The timer starts only now — after Alfred has finished speaking.
             deadline = time.time() + timeout
-            continue
-        if matched:
-            text = remainder
-        _session_utterance(recognizer, source, text)
+    except KeyboardInterrupt:
+        reason = "interrupted"
+        raise
+    except SystemExit:
+        reason = "exit"
+        raise
+    finally:
+        _log_session("end", reason)
+        print(f"[session end — {reason}]")
+    return reason
 
 
 def _voice_loop(recognizer, source, always_on: bool) -> None:

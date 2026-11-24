@@ -22,8 +22,22 @@ python jarvis.py --list-mics# show microphones and their device indices
 Wake phrase = a greeting ("hey", "hi", "okay", "ok", "yo") + your name.
 Google STT often mangles names, so matching is fuzzy — "hey elfred",
 "hey alferd" etc. still work. Configure via `.env` (`GREETINGS`,
-`NAME_VARIANTS`, `WAKE_THRESHOLD`). After the wake phrase, Alfred stays
-active for ~30 seconds — say the wake phrase again to extend the session.
+`NAME_VARIANTS`, `WAKE_THRESHOLD`).
+
+### Session lifecycle
+
+After the wake phrase Alfred stays active for `SESSION_TIMEOUT` seconds
+(default **60**). Say the wake phrase again to extend it. The rules:
+
+- The countdown **restarts only after Alfred has finished speaking**, so a long
+  reply cannot eat the window.
+- A misheard utterance (`not_understood`) **never ends the session** — Alfred
+  keeps listening and grants `SESSION_MISS_GRACE` (default 10s) extra.
+- The session ends only on silence (`idle_timeout`), Ctrl-C (`interrupted`) or
+  "goodbye" (`exit`).
+- Start and end are printed and written to `command_log.jsonl` as
+  `session:start:wake_phrase` / `session:end:<reason>`, so a stray
+  "[Listening for wake phrase...]" banner always has a logged reason above it.
 
 ## Microphone
 
@@ -57,6 +71,9 @@ The reason is one of `heard`, `empty_transcript`, `not_understood`,
   after a quiet reply. With it off the threshold is calibrated once and frozen.
 - `ENERGY_MIN` / `ENERGY_MAX` (default 200 / 3500) — clamp applied to the
   calibrated threshold so a noisy room can't pin it out of range.
+- `SESSION_LISTEN_TIMEOUT` (default **15s**) — longest single listen inside a
+  session; it is also capped by the time left, so a listen never overruns the
+  session deadline.
 
 ## AI brain (auto-detected)
 
