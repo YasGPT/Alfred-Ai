@@ -1,0 +1,6 @@
+command_log.jsonl
+memory.json
+.env
+models/
+__pycache__/
+*.pyc
