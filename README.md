@@ -17,6 +17,7 @@ python jarvis.py            # wake-phrase mode: say "Hey Alfred" to activate
 python jarvis.py --always   # always listening (no wake phrase needed)
 python jarvis.py --text     # type commands instead of speaking (good for testing)
 python jarvis.py --list-mics# show microphones and their device indices
+python jarvis.py --mic-meter# 10s of your room: % of frames the VAD hears as voice
 python jarvis.py --models   # list the Gemini models your key can use
 python jarvis.py --models test ["question"] [model ...]  # compare speed + answers
 ```
@@ -64,6 +65,22 @@ The offline fallback replies in `brain.py` and the canned command replies in
 - Say **"recalibrate"** (or "calibrate the microphone") anytime to re-run
   ambient-noise calibration — useful when switching between laptop mic
   and headset.
+
+### Check your own noise floor
+
+`python jarvis.py --mic-meter` (or `--mic-meter 30` for longer) measures for ten
+seconds and prints, second by second, the share of 30ms frames the VAD calls
+voice, then the total:
+
+```
+[mic-meter] t= 1s voiced=  0.0% (0/32 frames)
+[mic-meter] t= 2s voiced= 87.5% (28/32 frames)
+[mic-meter] total voiced= 43.8% (140/320 frames over 10.0s)
+```
+
+A quiet room should read near 0%; talk and watch it rise. That number is the
+room as the end-of-phrase detector sees it, with no energy threshold involved,
+so it says whether a bad listen was the microphone or the room.
 
 ### End of phrase: voice activity, not loudness
 

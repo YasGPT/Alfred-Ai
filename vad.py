@@ -198,3 +198,69 @@ def capture(source, *, timeout: float, phrase_limit: float,
         elapsed=clock() - started,
         engine="webrtcvad",
     )
+
+
+class MeterResult(NamedTuple):
+    """What the VAD made of one measuring window."""
+
+    seconds: float   # wall time measured
+    frames: int      # 30ms frames counted (warm-up excluded)
+    voiced: int      # of those, the ones called voice
+
+    @property
+    def percent(self) -> float:
+        return 0.0 if not self.frames else 100.0 * self.voiced / self.frames
+
+
+def meter(source, *, seconds: float = 10.0, aggressiveness: int = 2,
+          clock: Callable[[], float] = time.monotonic,
+          make_classifier: Callable[[int], Callable[[bytes, int], bool]] | None = None,
+          on_second: Callable[[int, int, int], None] | None = None,
+          ) -> MeterResult:
+    """Measure what share of the microphone's frames the VAD calls voice.
+
+    A quiet room reads near 0%; talking pushes it up. No energy threshold is
+    involved, so this is the room exactly as the end-of-phrase detector sees it.
+    `on_second(second, voiced, frames)` runs after each whole second, so the
+    number can be watched while it moves. Warm-up frames are fed to the engine
+    but not counted: webrtcvad's first verdicts after a stream opens read as
+    voice whatever the input is.
+    """
+    rate = int(getattr(source, "SAMPLE_RATE", 16000))
+    width = int(getattr(source, "SAMPLE_WIDTH", 2))
+    if rate not in SUPPORTED_RATES or width != 2:
+        raise Unavailable(f"webrtcvad needs 16-bit 8/16/32/48 kHz audio, "
+                          f"not {rate} Hz / {width} bytes")
+    frame_bytes = rate * FRAME_MS // 1000 * width
+
+    is_speech = (make_classifier or classifier)(aggressiveness)
+    started = clock()
+    frames = voiced = 0
+    bucket = 0
+    bucket_frames = bucket_voiced = 0
+
+    with source:
+        stream = source.stream
+        while True:
+            now = clock() - started
+            if now >= seconds:
+                break
+            frame = stream.read(frame_bytes, exception_on_overflow=False)
+            if len(frame) < frame_bytes:
+                break
+            at = now + FRAME_MS / 1000
+            verdict = bool(is_speech(frame, rate))
+            if at <= WARMUP:
+                continue
+            frames += 1
+            bucket_frames += 1
+            if verdict:
+                voiced += 1
+                bucket_voiced += 1
+            while at >= bucket + 1:
+                bucket += 1
+                if on_second is not None:
+                    on_second(bucket, bucket_voiced, bucket_frames)
+                bucket_frames = bucket_voiced = 0
+
+    return MeterResult(seconds=clock() - started, frames=frames, voiced=voiced)

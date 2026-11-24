@@ -5,6 +5,7 @@ Usage:
     python jarvis.py --always   # always listening, no wake phrase needed
     python jarvis.py --text     # type commands instead of speaking
     python jarvis.py --list-mics# show available microphones and exit
+    python jarvis.py --mic-meter# 10s: % of frames the VAD hears as voice
     python jarvis.py --models   # list the Gemini models your key can use
     python jarvis.py --models test ["question"] [model ...]  # compare them
 """
@@ -381,6 +382,50 @@ def make_source():
     if config.MIC_INDEX is not None:
         return sr.Microphone(device_index=config.MIC_INDEX)
     return sr.Microphone()
+
+
+def _mic_meter_seconds(argv: list[str]) -> float:
+    """Seconds to measure, from `--mic-meter [seconds]` (default 10, 1-60)."""
+    rest = [a for a in argv[1:] if a != "--mic-meter"]
+    if not rest:
+        return 10.0
+    try:
+        return max(1.0, min(60.0, float(rest[0])))
+    except ValueError:
+        print(f"Ignoring {rest[0]!r}; measuring for 10s "
+              "(usage: python jarvis.py --mic-meter [seconds])")
+        return 10.0
+
+
+def _mic_meter(seconds: float = 10.0) -> int:
+    """Print how much of the mic's audio the VAD calls voice, second by second.
+
+    Quiet room: near 0%. Talk: it rises. This is your noise floor as the
+    end-of-phrase detector sees it — no energy threshold, no guessing.
+    """
+    print(f"Microphone: {_mic_label(config.MIC_INDEX)}")
+    print(f"Measuring {seconds:.0f}s with webrtcvad "
+          f"(aggressiveness {config.VAD_AGGRESSIVENESS}): "
+          "stay quiet first, then talk.")
+
+    def show(second: int, voiced: int, frames: int) -> None:
+        share = 0.0 if not frames else 100.0 * voiced / frames
+        print(f"[mic-meter] t={second:>2}s voiced={share:5.1f}% "
+              f"({voiced}/{frames} frames)", flush=True)
+
+    try:
+        result = vad.meter(make_source(), seconds=seconds,
+                           aggressiveness=config.VAD_AGGRESSIVENESS,
+                           on_second=show)
+    except vad.Unavailable as exc:
+        print(f"Can't measure: {exc}")
+        return 1
+    except Exception as exc:
+        print(f"Can't measure: {type(exc).__name__}: {exc}")
+        return 1
+    print(f"[mic-meter] total voiced={result.percent:5.1f}% "
+          f"({result.voiced}/{result.frames} frames over {result.seconds:.1f}s)")
+    return 0
 
 
 def clamp_energy(value: float) -> float:
@@ -986,6 +1031,9 @@ def main() -> None:
     if "--list-mics" in sys.argv:
         _list_microphones()
         return
+
+    if "--mic-meter" in sys.argv:
+        sys.exit(_mic_meter(_mic_meter_seconds(sys.argv)))
 
     if "--models" in sys.argv:
         _models_mode(sys.argv)

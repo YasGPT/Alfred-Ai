@@ -277,6 +277,90 @@ def test_a_window_with_no_voiced_frame_is_reported_as_no_speech(monkeypatch, cap
     assert jarvis.STT_STATS["no_speech"] == 1
 
 
+# ---------- measuring the room (--mic-meter) ----------
+
+def measure(frames, seconds=3.0, classify=None, on_second=None):
+    return vad.meter(FakeSource(frames), seconds=seconds, clock=Clock(),
+                     make_classifier=lambda _a: (classify or is_voice),
+                     on_second=on_second)
+
+
+def test_meter_reads_zero_percent_in_a_silent_room():
+    result = measure([SILENT] * 400)
+    assert result.frames > 60
+    assert result.voiced == 0
+    assert result.percent == 0.0
+
+
+def test_meter_rises_when_half_the_frames_are_voice():
+    # Every other frame voiced for the whole window: about half the share.
+    result = measure([SILENT, VOICED] * 200)
+    assert 40.0 <= result.percent <= 60.0
+
+
+def test_meter_does_not_count_the_vad_cold_start():
+    calls = {"n": 0}
+
+    def cold_start(frame, rate):
+        calls["n"] += 1
+        return calls["n"] <= 4
+
+    result = measure([SILENT] * 400, classify=cold_start)
+    assert result.voiced == 0     # four 30ms frames = 0.12s, inside the warm-up
+
+
+def test_meter_reports_each_second_as_it_passes():
+    rows = []
+    measure([VOICED] * 400, seconds=2.0,
+            on_second=lambda s, v, f: rows.append((s, v, f)))
+    assert [s for s, _, _ in rows] == [1, 2]
+    assert all(v == f for _, v, f in rows)    # every frame scripted as voice
+
+
+def test_meter_stops_at_the_requested_time():
+    result = measure([SILENT] * 400, seconds=2.0)
+    assert result.seconds <= 2.1
+    assert result.frames < 70                 # ~66 frames of 30ms
+
+
+def test_mic_meter_prints_a_share_per_second_and_a_total(monkeypatch, capsys):
+    monkeypatch.setattr(jarvis, "_mic_label", lambda index: "test mic")
+    real_meter = vad.meter
+
+    def scripted(source, **options):
+        return real_meter(source, clock=Clock(), **options)
+
+    monkeypatch.setattr(jarvis.vad, "meter", scripted)
+    monkeypatch.setattr(
+        jarvis, "make_source",
+        lambda: FakeSource([SILENT] * 10 + [VOICED] * 20 + [SILENT] * 400),
+    )
+
+    assert jarvis._mic_meter(3.0) == 0
+    out = capsys.readouterr().out
+    assert "[mic-meter] t= 1s" in out
+    assert "total voiced=" in out
+
+
+def test_mic_meter_reports_an_unavailable_vad(monkeypatch, capsys):
+    def boom(*args, **kwargs):
+        raise vad.Unavailable("no webrtcvad here")
+
+    monkeypatch.setattr(jarvis, "_mic_label", lambda index: "test mic")
+    monkeypatch.setattr(jarvis.vad, "meter", boom)
+    monkeypatch.setattr(jarvis, "make_source", lambda: FakeSource([]))
+
+    assert jarvis._mic_meter(3.0) == 1
+    assert "no webrtcvad here" in capsys.readouterr().out
+
+
+def test_mic_meter_takes_an_optional_duration():
+    argv = ["jarvis.py", "--mic-meter"]
+    assert jarvis._mic_meter_seconds(argv) == 10.0
+    assert jarvis._mic_meter_seconds(argv + ["4"]) == 4.0
+    assert jarvis._mic_meter_seconds(argv + ["999"]) == 60.0
+
+
 # ---------- the record each listen leaves in command_log.jsonl ----------
 
 def test_each_vad_listen_logs_speech_length_and_end_reason(monkeypatch, capsys):
