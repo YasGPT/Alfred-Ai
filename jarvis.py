@@ -562,14 +562,16 @@ def save_memory(memory: list) -> None:
 
 
 def _timing_line(stt: float | None, first_token: float | None,
-                 first_audio: float | None, total: float, backend: str) -> str:
-    """One line per answer: where the turn's time went."""
+                 first_audio: float | None, total: float, backend: str,
+                 retries: int = 0) -> str:
+    """One line per answer: where the turn's time went, and who answered."""
     def fmt(value: float | None) -> str:
         return "n/a" if value is None else f"{value:.2f}s"
 
     return (
         f"[timing] stt={fmt(stt)} first_token={fmt(first_token)} "
-        f"first_audio={fmt(first_audio)} total={fmt(total)} backend={backend}"
+        f"first_audio={fmt(first_audio)} total={fmt(total)} backend={backend} "
+        f"retries={retries}"
     )
 
 
@@ -579,7 +581,6 @@ def speak_brain_answer(prompt: str) -> None:
     next clip's download overlaps the current clip's audio."""
     started = time.time()
     stt = LAST_TIMING.get("stt")
-    backend = brain.backend_name()
     buf = ""
     parts = []
     pending = []            # prefetched clips, at most one ahead of playback
@@ -615,8 +616,11 @@ def speak_brain_answer(prompt: str) -> None:
         while pending:
             play_next()
     finally:
+        # Read the backend now: the answering model is only known once the
+        # stream starts, and a retry or fallback may have moved it.
         print(_timing_line(stt, first_token, first_audio,
-                           time.time() - started, backend))
+                           time.time() - started, brain.backend_name(),
+                           brain.LAST_ANSWER.get("retries", 0)))
     _remember_turn(prompt, "".join(parts).strip())
 
 
@@ -630,8 +634,13 @@ def answer_utterance(text: str, wake_heard: bool) -> str:
         _log(text, "exit")
         return "exit"
     if reply is None:
-        _log(text, "brain")
         speak_brain_answer(text)
+        # Log which backend and model actually answered, and whether a retry
+        # or a fallback was needed to get there.
+        _log(text, "brain",
+             backend=brain.LAST_ANSWER.get("backend"),
+             model=brain.LAST_ANSWER.get("model"),
+             retries=brain.LAST_ANSWER.get("retries", 0))
         return "brain"
     # Log which regex/command matched, plus the URL for any web action.
     _log(text, "command", **{k: v for k, v in LAST_MATCH.items() if v})

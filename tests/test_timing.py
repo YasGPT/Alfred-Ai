@@ -30,6 +30,7 @@ def isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(jarvis, "LOG_FILE", str(tmp_path / "log.jsonl"))
     monkeypatch.setattr(jarvis, "MEMORY_FILE", str(tmp_path / "mem.json"))
     monkeypatch.setattr(jarvis, "LAST_TIMING", {"stt": None})
+    monkeypatch.setattr(jarvis.brain, "LAST_ANSWER", {"retries": 0})
     yield
 
 
@@ -95,8 +96,13 @@ def test_timing_line_reports_every_stage():
     line = jarvis._timing_line(0.4, 0.9, 3.1, 5.05, "Gemini (gemini-3.5-flash-lite)")
     assert line == (
         "[timing] stt=0.40s first_token=0.90s first_audio=3.10s "
-        "total=5.05s backend=Gemini (gemini-3.5-flash-lite)"
+        "total=5.05s backend=Gemini (gemini-3.5-flash-lite) retries=0"
     )
+
+
+def test_timing_line_shows_how_many_retries_it_took():
+    line = jarvis._timing_line(None, 1.0, 2.0, 3.0, "Gemini (gemini-b)", 1)
+    assert line.endswith("backend=Gemini (gemini-b) retries=1")
 
 
 def test_timing_line_marks_missing_values_not_as_zero():

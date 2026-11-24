@@ -61,7 +61,12 @@ class TestFallback:
         assert "backend" in reply.lower()
 
     def test_ask_uses_new_fallback_when_offline(self, monkeypatch):
-        monkeypatch.setattr(brain, "detect_backend", lambda: "builtin")
+        # "Offline" = no keys and no local model. Patching detect_backend
+        # alone is not enough any more: the chain retries on failure.
+        monkeypatch.setattr(brain, "GEMINI_API_KEY", "")
+        monkeypatch.setattr(brain, "GROQ_API_KEY", "")
+        monkeypatch.setattr(brain, "_backend", "builtin")
+        monkeypatch.setattr(brain, "_check_ollama", lambda: False)
         reply = brain.ask("how are you")
         assert "pretty good" in reply.lower()
 

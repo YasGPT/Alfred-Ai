@@ -24,6 +24,16 @@ OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+# Fallback order, comma separated. Empty = just GEMINI_MODEL.
+GEMINI_MODELS = os.getenv("GEMINI_MODELS", "")
+# One retry per model after a 429/503; how long to wait first.
+GEMINI_RETRY_DELAY = 1.0
+try:
+    GEMINI_RETRY_DELAY = float(
+        os.getenv("GEMINI_RETRY_DELAY") or GEMINI_RETRY_DELAY)
+except ValueError:
+    pass
+RETRYABLE_STATUS = (429, 503)
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
@@ -48,6 +58,13 @@ SYSTEM_PROMPT = (
 )
 
 _backend = None
+
+# What actually answered the last turn: for the [timing] line and the log.
+LAST_ANSWER = {"backend": None, "model": None, "retries": 0,
+               "failed": [], "partial": False}
+
+# Indirection so tests can skip the retry wait without patching the clock.
+_sleep = time.sleep
 
 
 def _check_ollama() -> bool:
@@ -335,34 +352,155 @@ def ask(prompt: str, history: list | None = None) -> str:
     return "".join(ask_stream(prompt, history))
 
 
+def gemini_models() -> list[str]:
+    """Models to try, in order: GEMINI_MODELS if set, else GEMINI_MODEL."""
+    configured = [m.strip() for m in GEMINI_MODELS.split(",") if m.strip()]
+    return configured or [GEMINI_MODEL]
+
+
+def _status_code(exc: Exception) -> int | None:
+    """HTTP status behind a requests error, if there is one."""
+    return getattr(getattr(exc, "response", None), "status_code", None)
+
+
+def _retryable(exc: Exception) -> bool:
+    return _status_code(exc) in RETRYABLE_STATUS
+
+
+class AllModelsFailed(RuntimeError):
+    """Every configured Gemini model refused; reasons are in .failures."""
+
+    def __init__(self, failures: list[str]):
+        self.failures = list(failures)
+        super().__init__("; ".join(failures) or "no Gemini model configured")
+
+
+def _stream_gemini(prompt: str, history: list | None):
+    """Yield text from the first Gemini model that answers.
+
+    Each model gets one retry after a 429/503, then the next model in
+    GEMINI_MODELS is tried. Raises AllModelsFailed when none of them work.
+    """
+    failures = []
+    for model in gemini_models():
+        for attempt in (1, 2):
+            started = False
+            try:
+                for piece in _chat_gemini_stream(prompt, history, model=model):
+                    started = True
+                    yield piece
+            except Exception as exc:
+                failures.append(
+                    _redact(f"{model}: {type(exc).__name__}: {exc}").strip())
+                LAST_ANSWER["failed"] = list(failures)
+                if started:
+                    # Part of the answer is already out; switching models now
+                    # would splice two different answers together.
+                    LAST_ANSWER.update(backend="gemini", model=model,
+                                       partial=True)
+                    return
+                if attempt == 1 and _retryable(exc):
+                    LAST_ANSWER["retries"] += 1
+                    print(f"[brain] {model} busy ({_status_code(exc)}), "
+                          f"retrying in {GEMINI_RETRY_DELAY:.1f}s", flush=True)
+                    _sleep(GEMINI_RETRY_DELAY)
+                    continue
+                break
+            else:
+                if started:
+                    LAST_ANSWER.update(backend="gemini", model=model)
+                    return
+                failures.append(f"{model}: empty reply")
+                LAST_ANSWER["failed"] = list(failures)
+                break
+    raise AllModelsFailed(failures)
+
+
+def _stream_from(backend: str, factory, errors: list[str],
+                 model: str | None = None):
+    """Yield one backend's stream, recording the failure instead of raising."""
+    produced = False
+    try:
+        for piece in factory():
+            produced = True
+            yield piece
+    except Exception as exc:
+        errors.append(_redact(f"{backend}: {type(exc).__name__}: {exc}"))
+        if produced:
+            LAST_ANSWER.update(backend=backend, partial=True)
+            if model:
+                LAST_ANSWER["model"] = model
+        return
+    if produced:
+        LAST_ANSWER["backend"] = backend
+        if model:
+            LAST_ANSWER["model"] = model
+    else:
+        errors.append(f"{backend}: empty reply")
+
+
+def _ollama_available() -> bool:
+    return _backend == "ollama" or _check_ollama()
+
+
 def ask_stream(prompt: str, history: list | None = None):
     """Yield reply text chunks as they arrive (for sentence-by-sentence TTS).
 
-    Falls back to the built-in responder if the LLM backend fails.
+    Walks the chain on failure: each Gemini model with one retry on 429/503,
+    then the next model, then Groq, then Ollama, then the built-in replies.
+    LAST_ANSWER records which backend and model actually answered.
     """
-    backend = detect_backend()
-    streamer = None
-    if backend == "gemini":
-        streamer = lambda: _chat_gemini_stream(prompt, history)
-    elif backend == "groq":
-        streamer = lambda: _chat_groq_stream(prompt, history)
-    elif backend == "ollama":
-        streamer = lambda: _chat_ollama_stream(prompt, history)
+    LAST_ANSWER.clear()
+    LAST_ANSWER.update(backend=None, model=None, retries=0,
+                       failed=[], partial=False)
+    errors: list[str] = []
 
-    if streamer is not None:
-        got = False
-        try:
-            for piece in streamer():
-                got = True
-                yield piece
-            if got:
-                return
-        except Exception:
-            pass
+    if GEMINI_API_KEY:
+        produced = False
+        for piece in _stream_from(
+                "gemini", lambda: _stream_gemini(prompt, history), errors):
+            produced = True
+            yield piece
+        if produced:
+            return
+
+    if GROQ_API_KEY:
+        produced = False
+        for piece in _stream_from(
+                "groq", lambda: _chat_groq_stream(prompt, history), errors,
+                model=GROQ_MODEL):
+            produced = True
+            yield piece
+        if produced:
+            return
+
+    if _ollama_available():
+        produced = False
+        for piece in _stream_from(
+                "ollama", lambda: _chat_ollama_stream(prompt, history), errors,
+                model=OLLAMA_MODEL):
+            produced = True
+            yield piece
+        if produced:
+            return
+
+    LAST_ANSWER["backend"] = "builtin"
+    LAST_ANSWER["failed"] = errors
     yield _fallback(prompt)
 
 
 def backend_name() -> str:
+    """Name the backend that answered the last turn (or the one that would)."""
+    backend = LAST_ANSWER.get("backend")
+    model = LAST_ANSWER.get("model")
+    if backend == "gemini":
+        return f"Gemini ({model or GEMINI_MODEL})"
+    if backend == "groq":
+        return f"Groq ({GROQ_MODEL})"
+    if backend == "ollama":
+        return f"Ollama ({OLLAMA_MODEL})"
+    if backend == "builtin":
+        return "built-in"
     names = {
         "gemini": f"Gemini ({GEMINI_MODEL})",
         "groq": "Groq API",

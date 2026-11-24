@@ -104,8 +104,13 @@ The reason is one of `heard`, `empty_transcript`, `not_understood`,
    (`ollama pull llama3.2`).
 4. **Built-in** — offline fallback: witty canned responses plus all commands.
 
-Whichever key is present wins; the order is Gemini → Groq → Ollama → built-in.
-If a backend fails mid-reply, Alfred falls back to the built-in responses.
+The chain is Gemini → Groq → Ollama → built-in, and it is walked on failure,
+not just at startup: each configured Gemini model gets one retry after a 429 or
+503 (default 1s, `GEMINI_RETRY_DELAY`), then the next model in `GEMINI_MODELS`
+is tried, then Groq, then Ollama, then the built-in replies. The `[timing]`
+line and every `command_log.jsonl` brain entry say which model answered and
+how many retries it took. A stream that dies halfway is **not** restarted on
+another model — that would splice two answers together; it just stops.
 
 ### Choosing a Gemini model
 
