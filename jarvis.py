@@ -50,6 +50,43 @@ _CALIBRATE_RE = re.compile(r"\b(recalibrat|calibrat)\w*\b")
 _LANG_RE = re.compile(r"\b(speak|switch|change|language|mode|in)\s+(tamil|english|tamil)\b|\b(tamil|english)\s+(mode|please|language)\b")
 _SENTENCE_END = re.compile(r"[.!?…]+[\"')\]]*\s*")
 
+# --- Web actions: only on an explicit request -------------------------------
+# "google" and "search" used to be plain substring tests, so an ordinary
+# question like "how did you open the google chrome" (logged 16:12:26) fell
+# into the search branch and opened a Chrome tab, and "research" matched
+# "search". These patterns are anchored at the start of the utterance (after
+# optional filler words) and require an internet verb plus a target.
+# No "ok"/"okay" in the filler list: "ok google what's my name" is a question,
+# and it is the exact utterance that opened a Chrome tab in the 16:12 log.
+_FILLER = r"(?:(?:please|hey|alfred|alfie|alfredo)\b[,\s]+)*"
+_DOMAIN = r"(?:[a-z0-9-]+\.)+[a-z]{2,}"
+
+_WEB_SEARCH = re.compile(
+    r"^" + _FILLER + r"(?:"
+    r"search\s+(?:the\s+web\s+|online\s+)?(?:google\s+)?(?:for\s+)?(?P<search>.+)"
+    r"|google\s+(?P<google>.+)"
+    r"|look\s+(?P<look>.+?)\s+up\s+on\s+google"
+    r")$"
+)
+_OPEN_GOOGLE = re.compile(
+    r"^" + _FILLER
+    + r"(?:open|go\s+to|load)\s+(?:the\s+)?google(?:\s+dot\s+com|\s*\.com)?$"
+)
+_WEB_SITE = re.compile(
+    r"^" + _FILLER + r"(?:"
+    r"open\s+(?:the\s+)?(?:website|web\s*site|site|web\s*page|webpage)\s+(?P<named>.+)"
+    r"|(?:open|go\s+to|visit)\s+(?P<domain>" + _DOMAIN + r")(?:\s+.*)?"
+    r"|open\s+(?P<bare>[a-z0-9-]+)"
+    r")$"
+)
+_YOUTUBE = re.compile(
+    r"^" + _FILLER + r"(?:play|put\s+on)\s+(?P<query>.+?)\s+on\s+(?:youtube|yt)$"
+)
+
+# Which built-in pattern matched the last utterance (written to the log, so a
+# surprise action can always be traced back to the rule that fired).
+LAST_MATCH = {"rule": None, "url": None}
+
 # UI language state: "speak tamil" / "speak english" switches both
 # speech recognition and the neural voice.
 LANG = {"stt": "en-US", "tts": config.JARVIS_VOICE}
@@ -69,8 +106,8 @@ class ListenResult(NamedTuple):
     reason: str  # heard | empty_transcript | not_understood | timeout_no_speech | stt_error
 
 
-def _log(heard: str, action: str) -> None:
-    """Append a JSON line: timestamp, heard text, matched action."""
+def _log(heard: str, action: str, **extra) -> None:
+    """Append a JSON line: timestamp, heard text, matched action (plus extras)."""
     try:
         if os.path.exists(LOG_FILE) and os.path.getsize(LOG_FILE) > LOG_MAX_BYTES:
             with open(LOG_FILE, "r", encoding="utf-8") as f:
@@ -82,10 +119,23 @@ def _log(heard: str, action: str) -> None:
             "heard": heard,
             "action": action,
         }
+        entry.update(extra)
         with open(LOG_FILE, "a", encoding="utf-8") as f:
             f.write(json.dumps(entry) + "\n")
     except Exception:
         pass
+
+
+def _rule(name: str) -> None:
+    """Name the built-in pattern that matched this utterance."""
+    LAST_MATCH.update(rule=name)
+
+
+def _web(rule: str, url: str) -> None:
+    """Open a browser tab, announcing which pattern asked for it."""
+    LAST_MATCH.update(rule=rule, url=url)
+    print(f"[web] rule={rule} url={url}")
+    webbrowser.open(url)
 
 
 def speak(text: str) -> None:
@@ -275,6 +325,7 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
     wake_heard: True only when the utterance arrived inside a wake-phrase session.
     """
     p = text.strip().lower()
+    LAST_MATCH.update(rule=None, url=None)
 
     # --- confirmation gate for destructive commands ---
     if PENDING["action"]:
@@ -295,10 +346,12 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
         return "Yeah?"
 
     if re.search(r"\b(what|current) time\b|\btime is it\b", p):
+        _rule("time")
         t = datetime.now().strftime("%I:%M %p").lstrip("0")
         return f"The time is {t}."
 
     if re.search(r"\b(what|current) date\b|\bwhat day is\b", p):
+        _rule("date")
         return f"Today is {datetime.now().strftime('%A, %B %d')}."
 
     if re.search(r"open (notepad|calculator|paint|explorer|file explorer|cmd|terminal)", p):
@@ -309,6 +362,7 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
         }
         target = next((a for a in apps if a in p), None)
         if target:
+            _rule("open_app")
             exe = apps[target]
             try:
                 subprocess.Popen(f"start {exe}", shell=True)
@@ -317,28 +371,46 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
                 return f"Couldn't open {target}."
         return None
 
-    m = re.search(r"open (?:the )?website (.+)", p)
-    if m or re.search(r"go to (.+)", p):
-        site = (m.group(1) if m else re.search(r"go to (.+)", p).group(1)).strip()
-        site = re.sub(r"(please|alfred|alfie|alfredo|dot com|dot net)$", "", site).strip()
-        if "." not in site:
-            site += ".com"
-        webbrowser.open(f"https://{site}")
-        return f"Opening {site}."
+    if _OPEN_GOOGLE.match(p):
+        _web("open_google", "https://www.google.com")
+        return "Opening Google."
 
-    if "search" in p or "google" in p:
-        query = re.sub(r"(search|google|for|the web|please|alfred|alfie|alfredo)", "", p).strip()
+    m = _WEB_SEARCH.match(p)
+    if m:
+        query = (m.group("search") or m.group("google") or m.group("look") or "")
+        query = query.strip(" .?!,")
         if query:
-            webbrowser.open(f"https://www.google.com/search?q={requests.utils.quote(query)}")
+            url = f"https://www.google.com/search?q={requests.utils.quote(query)}"
+            _web("web_search", url)
             return f"Searching for {query}."
-        return "What would you like me to search for?"
+        return "What should I search for?"
 
-    if "play" in p and ("youtube" in p or re.search(r"play .+ on", p)):
-        query = re.sub(r"(play|on youtube|on yt|please|alfred|alfie|alfredo)", "", p).strip()
-        webbrowser.open(f"https://www.youtube.com/results?search_query={requests.utils.quote(query)}")
-        return f"Pulling up {query} on YouTube."
+    m = _WEB_SITE.match(p)
+    if m:
+        if m.group("domain"):
+            site, rule = m.group("domain"), "open_domain"
+        else:
+            site = (m.group("named") or m.group("bare") or "").strip()
+            rule = "open_website" if m.group("named") else "open_site_name"
+            site = re.sub(r"\b(please|alfred|alfie|alfredo)\b", "", site).strip(" .,")
+            if "." not in site:
+                site += ".com"
+        if site:
+            _web(rule, f"https://{site}")
+            return f"Opening {site}."
+        return None
+
+    m = _YOUTUBE.match(p)
+    if m:
+        query = m.group("query").strip(" .?!,")
+        if query:
+            url = f"https://www.youtube.com/results?search_query={requests.utils.quote(query)}"
+            _web("youtube", url)
+            return f"Pulling up {query} on YouTube."
+        return "What should I play?"
 
     if "joke" in p:
+        _rule("joke")
         try:
             data = requests.get("https://official-joke-api.appspot.com/random_joke", timeout=5).json()
             return f"{data['setup']} ... {data['punchline']}"
@@ -346,6 +418,7 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
             return "I had an Avengers joke ready, but they might assemble."
 
     if p.startswith("remember that ") or " remember " in p:
+        _rule("remember")
         fact = p.split("remember", 1)[1].replace("that", "").strip(" .")
         memory = load_memory()
         memory.append({"fact": fact, "time": datetime.now().isoformat()})
@@ -353,6 +426,7 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
         return f"Got it — {fact}."
 
     if "what do you remember" in p or "what did i tell you" in p:
+        _rule("recall")
         memory = load_memory()
         if memory:
             latest = "; ".join(m["fact"] for m in memory[-3:])
@@ -360,6 +434,7 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
         return "You haven't told me anything to remember yet."
 
     if "battery" in p:
+        _rule("battery")
         try:
             out = subprocess.check_output(
                 ["powershell", "-Command",
@@ -372,6 +447,7 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
     if re.search(r"\b(shutdown|shut down|power off|restart|reboot)\b", p) or (
         "lock" in p and "computer" in p
     ) or "abort shutdown" in p:
+        _rule("destructive")
         if _DESTRUCTIVE_ENABLED:
             action = "shutdown" if re.search(r"shutdown|shut down|power off", p) else (
                 "restart" if re.search(r"restart|reboot", p) else "lock"
@@ -388,6 +464,7 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
         )
 
     if re.search(r"\b(bye|goodbye|good night|see you|farewell)\b", p):
+        _rule("exit")
         return "__EXIT__"
 
     return None  # not a built-in command → AI brain
@@ -441,7 +518,8 @@ def answer_utterance(text: str, wake_heard: bool) -> str:
         _log(text, "brain")
         speak_brain_answer(text)
         return "brain"
-    _log(text, "command")
+    # Log which regex/command matched, plus the URL for any web action.
+    _log(text, "command", **{k: v for k, v in LAST_MATCH.items() if v})
     speak(reply)
     return "command"
 
@@ -451,6 +529,7 @@ def _maybe_language_switch(text: str) -> str | None:
     m = _LANG_RE.search(text)
     if not m:
         return None
+    _rule("language")
     lang = "tamil" if "tamil" in m.group(0) else "english"
     profile = LANG_PROFILES[lang]
     LANG["stt"], LANG["tts"] = profile["stt"], profile["tts"]

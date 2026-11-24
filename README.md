@@ -119,8 +119,8 @@ Falls back to Windows SAPI voices if edge-tts fails.
 |---|---|
 | "what time is it" / "what's the date" | Tells time/date |
 | "open notepad / calculator / paint / explorer" | Opens apps |
-| "open the website github" / "go to youtube" | Opens websites |
-| "search for \<query\>" / "google \<query\>" | Google search |
+| "open the website github" / "go to youtube.com" / "open youtube" | Opens websites |
+| "search google for \<query\>" / "google \<query\>" / "search for \<query\>" | Google search |
 | "play \<song\> on youtube" | YouTube search |
 | "tell me a joke" | Random joke |
 | "remember that \<fact\>" | Saves to `memory.json` |
@@ -132,6 +132,36 @@ Falls back to Windows SAPI voices if edge-tts fails.
 
 Destructive commands (shutdown / restart / lock) are **disabled** — Alfred
 refuses them on voice. Anything unrecognized goes to the AI brain.
+
+### Web actions are explicit only
+
+Opening a browser tab is always an explicit request. A question that merely
+mentions Google or searching — "what is google", "how did you open the google
+chrome", "tell me about my research" — is answered by the AI brain and never
+touches the browser.
+
+The patterns are anchored at the start of the utterance and require an
+internet verb plus a target:
+
+- search / google / "look X up on google" as the leading verb
+- `open` / `go to` / `visit` + a real domain (`youtube.com`), or an explicit
+  "open the website X"
+- "open X" with a single site name (`open youtube` → `youtube.com`)
+- "play X on youtube"
+
+Each web action prints the rule that fired and the URL:
+
+```
+[web] rule=web_search url=https://www.google.com/search?q=thinkpads
+```
+
+and the `command_log.jsonl` line for that utterance carries the same
+`rule` and `url` fields, so a surprise tab can always be traced to the
+pattern that opened it:
+
+```json
+{"ts": "...", "heard": "search google for thinkpads", "action": "command", "rule": "web_search", "url": "https://www.google.com/search?q=thinkpads"}
+```
 
 ## Files
 
