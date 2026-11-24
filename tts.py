@@ -1,7 +1,8 @@
-"""Text-to-speech for JARVIS.
+"""Text-to-speech for Alfred.
 
 Primary: edge-tts neural voices (free, no API key) played through pygame.
-Fallback: pyttsx3 (Windows SAPI) if edge-tts or pygame fails.
+Fallback: pyttsx3 (Windows SAPI) — ONLY if edge-tts fails before any
+audio is played. Once playback has started we never double-speak.
 """
 
 import asyncio
@@ -14,7 +15,22 @@ VOICE = JARVIS_VOICE
 RATE = JARVIS_RATE
 PITCH = JARVIS_PITCH
 
+# Language switching: "speak tamil" / "speak english" updates these.
+CURRENT_VOICE = VOICE
+CURRENT_RATE = RATE
+CURRENT_PITCH = PITCH
+
 _engine = None
+
+
+def set_voice(voice: str, rate: str = RATE, pitch: str = PITCH) -> None:
+    """Switch the neural voice at runtime (e.g. Tamil <-> English)."""
+    global CURRENT_VOICE, CURRENT_RATE, CURRENT_PITCH
+    CURRENT_VOICE, CURRENT_RATE, CURRENT_PITCH = voice, rate, pitch
+
+
+def current_voice() -> str:
+    return CURRENT_VOICE
 
 
 def _sapi_engine():
@@ -39,24 +55,39 @@ def _speak_sapi(text: str) -> None:
     engine.runAndWait()
 
 
-def _speak_edge(text: str) -> None:
-    """Generate mp3 via edge-tts and play it with pygame."""
+def _speak_edge(text: str) -> bool:
+    """Generate mp3 via edge-tts and play it with pygame.
+
+    Returns True if playback started, False if generation failed early.
+    Raises nothing after playback begins — post-play errors are swallowed
+    so the SAPI fallback can never double-speak.
+    """
     import edge_tts
     import pygame
 
     fd, path = tempfile.mkstemp(suffix=".mp3")
     os.close(fd)
     try:
-        communicate = edge_tts.Communicate(text, VOICE, rate=RATE, pitch=PITCH)
+        communicate = edge_tts.Communicate(
+            text, CURRENT_VOICE, rate=CURRENT_RATE, pitch=CURRENT_PITCH
+        )
         asyncio.run(communicate.save(path))
 
         if not pygame.mixer.get_init():
             pygame.mixer.init()
         pygame.mixer.music.load(path)
         pygame.mixer.music.play()
-        while pygame.mixer.music.get_busy():
-            pygame.time.wait(100)
-        pygame.mixer.music.unload()
+
+        # Playback has begun — from here on, never fall back.
+        try:
+            while pygame.mixer.music.get_busy():
+                pygame.time.wait(100)
+            pygame.mixer.music.unload()
+        except Exception:
+            pass
+        return True
+    except Exception:
+        return False
     finally:
         try:
             os.remove(path)
@@ -64,13 +95,15 @@ def _speak_edge(text: str) -> None:
             pass
 
 
-def speak(text: str) -> None:
-    """Speak text aloud; falls back to SAPI if the neural voice fails."""
-    print(f"{ASSISTANT_NAME}: {text}")
-    try:
-        _speak_edge(text)
-    except Exception:
-        _speak_sapi(text)
+def speak(text: str) -> str:
+    """Speak text aloud. Returns the engine used ('edge-tts' or 'sapi')."""
+    print(f"{ASSISTANT_NAME} [{CURRENT_VOICE}]: {text}")
+    if _speak_edge(text):
+        print(f"[tts: edge-tts/{CURRENT_VOICE}]")
+        return "edge-tts"
+    _speak_sapi(text)
+    print("[tts: sapi-fallback]")
+    return "sapi"
 
 
 def warmup() -> None:
