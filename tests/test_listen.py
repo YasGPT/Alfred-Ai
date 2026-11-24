@@ -5,6 +5,7 @@ stand in for speech_recognition's real objects.
 """
 
 import importlib
+import json
 
 import pytest
 import speech_recognition as sr
@@ -194,3 +195,41 @@ def test_empty_transcript_reason():
     result = jarvis.listen(rec, FakeSource(), always_on=True)
     assert result.text is None
     assert result.reason == "empty_transcript"
+
+
+# ---------- one record per listen in command_log.jsonl ----------
+
+def log_entries():
+    with open(jarvis.LOG_FILE, encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def test_a_listen_writes_one_record_without_the_transcript():
+    rec = FakeRecognizer(transcript="open my bank statement")
+    jarvis.listen(rec, FakeSource(), always_on=True, timeout=7, phrase_limit=12)
+
+    entries = log_entries()
+    assert len(entries) == 1
+    entry = entries[0]
+    assert entry["action"] == "listen"
+    assert entry["result"] == "heard"
+    assert entry["engine"] == "energy"
+    assert entry["ended"] == "energy_pause(0.80s)"
+    # A stand-in listen takes no real time; the field is still measured.
+    assert entry["listen_s"] is not None and 0 <= entry["listen_s"] < 1
+    assert entry["stt_s"] is not None
+    # The energy fallback cannot say when speech started...
+    assert entry["speech_s"] is None
+    # ...and nothing that was said reaches the log.
+    assert entry["heard"] == ""
+    assert "bank" not in json.dumps(entry)
+
+
+def test_a_listen_that_heard_nothing_still_leaves_a_record():
+    rec = FakeRecognizer(transcript=sr.UnknownValueError())
+    jarvis.listen(rec, FakeSource(), always_on=True)
+
+    entries = log_entries()
+    assert [e["action"] for e in entries] == ["stt_not_understood", "listen"]
+    assert entries[-1]["result"] == "not_understood"
+    assert entries[-1]["stt_s"] is None

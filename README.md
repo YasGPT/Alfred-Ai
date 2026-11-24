@@ -96,6 +96,14 @@ stopped, and why the listen ended:
 The reason after the arrow is one of `heard`, `empty_transcript`,
 `not_understood`, `timeout_no_speech`, `stt_error`.
 
+Every listen also writes one record to `command_log.jsonl` — `action: "listen"`
+with `engine`, `speech_s`, `listen_s`, `ended`, `stt_s` and `result`. It carries
+measurements only, never what was said, so two sessions can be compared later:
+
+```json
+{"ts": "2026-11-24T17:42:16", "heard": "", "action": "listen", "engine": "webrtcvad", "speech_s": 2.291, "listen_s": 2.98, "ended": "speech_pause", "stt_s": 1.198, "result": "heard"}
+```
+
 - `PAUSE_THRESHOLD` (default **1.1s**) — how long a pause ends your utterance.
   The library default of 0.8s cut words off mid-sentence.
 - `PHRASE_TIME_LIMIT` (default **6s**) and `SESSION_PHRASE_TIME_LIMIT`

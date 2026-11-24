@@ -5,6 +5,7 @@ scripted, and time is a fake clock.
 """
 
 import importlib
+import json
 import re
 import sys
 
@@ -274,6 +275,35 @@ def test_a_window_with_no_voiced_frame_is_reported_as_no_speech(monkeypatch, cap
 
     assert result.reason == "timeout_no_speech"
     assert jarvis.STT_STATS["no_speech"] == 1
+
+
+# ---------- the record each listen leaves in command_log.jsonl ----------
+
+def test_each_vad_listen_logs_speech_length_and_end_reason(monkeypatch, capsys):
+    monkeypatch.setattr(jarvis.vad, "classifier", lambda aggressiveness=2: is_voice)
+    real_capture = vad.capture
+
+    def scripted_clock(source, **options):
+        return real_capture(source, clock=Clock(), **options)
+
+    monkeypatch.setattr(jarvis.vad, "capture", scripted_clock)
+
+    jarvis.listen(FakeRecognizer(transcript="hello sir"),
+                  FakeSource([SILENT] * 10 + [VOICED] * 20 + [SILENT] * 40),
+                  always_on=True, timeout=5, phrase_limit=10)
+
+    with open(jarvis.LOG_FILE, encoding="utf-8") as f:
+        entries = [json.loads(line) for line in f if line.strip()]
+    assert len(entries) == 1
+    entry = entries[0]
+    assert entry["action"] == "listen"
+    assert entry["engine"] == "webrtcvad"
+    assert entry["ended"] == "speech_pause"
+    assert entry["speech_s"] == pytest.approx(0.60, abs=0.05)
+    assert entry["listen_s"] > entry["speech_s"]
+    assert entry["stt_s"] is not None
+    assert entry["heard"] == ""
+    assert "hello" not in json.dumps(entry)
 
 
 # ---------- defaults ----------

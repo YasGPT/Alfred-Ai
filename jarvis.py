@@ -134,6 +134,27 @@ def _log(heard: str, action: str, **extra) -> None:
         pass
 
 
+def _log_listen(capture, reason: str, stt: float | None = None) -> None:
+    """One record per listen in command_log.jsonl: measurements, not words.
+
+    engine, how long the speech lasted, how long the listen lasted, why the
+    phrase ended and how long STT took — so two sessions can be compared later
+    without the log ever carrying what was said.
+    """
+    if capture is None:
+        engine, ended, speech, total = None, None, None, None
+    else:
+        engine, ended = capture.engine, capture.end_reason
+        total = round(capture.elapsed, 3)
+        if capture.speech_start is None or capture.speech_end is None:
+            speech = None  # the energy fallback cannot say where speech began
+        else:
+            speech = round(capture.speech_end - capture.speech_start, 3)
+    _log("", "listen", engine=engine, speech_s=speech, listen_s=total,
+         ended=ended, stt_s=None if stt is None else round(stt, 3),
+         result=reason)
+
+
 def _rule(name: str) -> None:
     """Name the built-in pattern that matched this utterance."""
     LAST_MATCH.update(rule=name)
@@ -502,6 +523,7 @@ def listen(recognizer: sr.Recognizer, source: sr.Microphone, always_on: bool,
 
     print(_listen_summary(recognizer, phrase_limit, timeout, reason,
                           time.time() - started, stt_elapsed, capture, started))
+    _log_listen(capture, reason, stt_elapsed)
     if text:
         print(f"YOU: {text}")
     if speak_after:
