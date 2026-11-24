@@ -149,6 +149,10 @@ the actual answers, and how many chunks each answer arrived in — so whether a
 long answer streams or lands in one piece is measured, not assumed. Models the
 listing offers but the API refuses (404, 429, 503) are reported as failed.
 
+Function calling (clock, disk space, biggest folders) is **designed, not
+implemented**: `docs/gemini-tools-design.md` has the tool list, the path
+allowlist and the confirmation rules, and is waiting for approval.
+
 ### Timing
 
 Every spoken AI answer ends with one timing line, so lag can be attributed
