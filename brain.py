@@ -57,6 +57,10 @@ SYSTEM_PROMPT = (
     "You have no knowledge of your own software, audio, or hardware "
     "internals — if asked about them, say honestly that you don't know "
     "rather than guessing. "
+    "When asked or challenged about your capabilities, state only facts about "
+    "your actual tools and built-in commands. Never pretend to have abilities "
+    "you lack, and never agree to do something just to please the user if you "
+    "cannot actually do it. "
     f"You are {ASSISTANT_NAME}, and that is what you call yourself."
 )
 

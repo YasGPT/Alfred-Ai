@@ -40,6 +40,11 @@ class TestSystemPrompt:
     def test_forbids_repeating_the_question(self):
         assert "repeat the question" in brain.SYSTEM_PROMPT.lower()
 
+    def test_capability_honesty_and_anti_sycophancy(self):
+        prompt = brain.SYSTEM_PROMPT.lower()
+        assert "state only facts about your actual tools" in prompt
+        assert "never agree to do something just to please" in prompt
+
 
 # ---------- offline fallback ----------
 
@@ -115,3 +120,24 @@ def test_confirmation_prompts_never_say_sir():
                                      wake_heard=True)
     assert "sir" not in prompt.lower()
     assert "confirm" in prompt.lower()
+
+
+def test_what_can_you_do_answers_from_tool_registry():
+    reply = jarvis.handle_command("what can you do")
+    assert reply is not None
+    # Verifies real registered tools appear in the answer
+    assert "date and time" in reply
+    assert "disk space" in reply
+    assert "battery, CPU, and RAM" in reply
+    assert "running apps" in reply
+    assert "shutdown are disabled" in reply
+    assert jarvis.LAST_MATCH["rule"] == "capabilities"
+
+
+def test_what_can_you_do_honors_tools_disabled(monkeypatch):
+    import config
+    monkeypatch.setattr(config, "TOOLS_ENABLED", False)
+    reply = jarvis.handle_command("what are your capabilities")
+    assert reply is not None
+    assert "tools are disabled" in reply
+

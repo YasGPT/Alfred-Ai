@@ -666,6 +666,49 @@ def _run_confirmed(action: str) -> str:
     return "Nothing to confirm."
 
 
+_CAPABILITY_PHRASES = {
+    "get_current_datetime": "check the date and time",
+    "get_disk_space": "check disk space",
+    "get_folder_size": "measure folder sizes",
+    "get_biggest_folders": "find large folders",
+    "get_system_status": "check battery, CPU, and RAM",
+    "list_running_apps": "list running apps",
+    "open_app": "open allowlisted apps",
+    "close_app": "close apps",
+    "set_volume": "adjust volume",
+    "mute_volume": "mute or unmute",
+}
+
+
+def format_capabilities() -> str:
+    """Generate a voice-friendly summary of actual capabilities directly from the tool registry."""
+    if not config.TOOLS_ENABLED:
+        return (
+            "Right now laptop control tools are disabled. "
+            "I can answer general questions, search Google, or open basic apps."
+        )
+
+    tool_caps = []
+    for name in tools.REGISTRY:
+        phrase = _CAPABILITY_PHRASES.get(name, name.replace("_", " "))
+        if phrase not in tool_caps:
+            tool_caps.append(phrase)
+
+    if tool_caps:
+        if len(tool_caps) > 1:
+            tools_clause = f"On your laptop, I can {', '.join(tool_caps[:-1])}, and {tool_caps[-1]}."
+        else:
+            tools_clause = f"On your laptop, I can {tool_caps[0]}."
+    else:
+        tools_clause = "I don't have any laptop control tools enabled right now."
+
+    return (
+        f"I can answer questions, search the web, and open basic apps. "
+        f"{tools_clause} "
+        f"Destructive commands like shutdown are disabled."
+    )
+
+
 def handle_command(text: str, wake_heard: bool = False) -> str | None:
     """Execute built-in commands. Returns a spoken reply, or None to fall through to AI.
 
@@ -692,6 +735,10 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
 
     if not p:
         return "Yeah?"
+
+    if re.search(r"\b(what can you do|what are your capabilities|what are you capable of|what tools (do you have|can you run)|list your tools)\b", p):
+        _rule("capabilities")
+        return format_capabilities()
 
     if re.search(r"\b(what|current) time\b|\btime is it\b", p):
         _rule("time")
