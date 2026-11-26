@@ -170,3 +170,43 @@ def test_gemini_stream_tools_disabled(monkeypatch):
 
     assert "tools" not in captured_post["json"]
     assert "".join(pieces) == "Tools are off."
+
+
+def test_gemini_stream_preserves_thought_signature_and_id():
+    """Gemini 2.0/3.5 requires thoughtSignature and id preserved in round 2."""
+    raw_model_part = {
+        "functionCall": {"name": "get_disk_space", "args": {"path": "C:\\Users\\acer"}},
+        "thoughtSignature": "cryptographic_thought_sig_abc123",
+        "id": "call_unique_99",
+    }
+    round1_lines = [_sse_chunk([raw_model_part])]
+    round2_lines = [_sse_chunk([{"text": "50 GB free."}])]
+
+    posts = []
+
+    def mock_post(url, **kwargs):
+        posts.append(kwargs)
+        if len(posts) == 1:
+            return FakeSSEResponse(round1_lines)
+        return FakeSSEResponse(round2_lines)
+
+    with patch("brain.requests.post", side_effect=mock_post), \
+         patch("tools.execute_tool", return_value={"free_gb": 50.0}):
+        pieces = list(brain._chat_gemini_stream("free space", []))
+
+    assert "".join(pieces) == "50 GB free."
+    assert len(posts) == 2
+
+    r2_contents = posts[1]["json"]["contents"]
+    # Model turn must retain original raw parts including thoughtSignature and id
+    model_turn = next(c for c in r2_contents if c["role"] == "model")
+    assert model_turn["parts"][0]["thoughtSignature"] == "cryptographic_thought_sig_abc123"
+    assert model_turn["parts"][0]["id"] == "call_unique_99"
+
+    # User turn functionResponse must include matching id
+    user_turn = next(c for c in r2_contents if c["role"] == "user" and "functionResponse" in c["parts"][0])
+    fr = user_turn["parts"][0]["functionResponse"]
+    assert fr["name"] == "get_disk_space"
+    assert fr["id"] == "call_unique_99"
+    assert fr["response"]["content"] == {"free_gb": 50.0}
+

@@ -189,17 +189,18 @@ def _chunk_text(chunk: dict) -> str:
     )
 
 
-def _chunk_function_calls(chunk: dict) -> list[dict]:
-    """Extract any functionCall items in this streamed chunk."""
+def _chunk_function_call_parts(chunk: dict) -> list[dict]:
+    """Extract any candidate content parts that contain a functionCall."""
     try:
         parts = chunk["candidates"][0]["content"]["parts"]
     except (KeyError, IndexError, TypeError):
         return []
-    calls = []
-    for part in parts:
-        if isinstance(part, dict) and "functionCall" in part:
-            calls.append(part["functionCall"])
-    return calls
+    return [p for p in parts if isinstance(p, dict) and "functionCall" in p]
+
+
+def _chunk_function_calls(chunk: dict) -> list[dict]:
+    """Extract any functionCall items in this streamed chunk."""
+    return [p["functionCall"] for p in _chunk_function_call_parts(chunk)]
 
 
 def _gemini_headers() -> dict:
@@ -250,7 +251,7 @@ def _chat_gemini_stream(prompt: str, history: list | None,
     )
     resp.raise_for_status()
 
-    function_calls = []
+    function_call_parts = []
     saw_function_call = False
 
     for line in resp.iter_lines():
@@ -263,17 +264,17 @@ def _chat_gemini_stream(prompt: str, history: list | None,
         if not payload:
             continue
         chunk = json.loads(payload)
-        fcs = _chunk_function_calls(chunk)
-        if fcs:
+        fc_parts = _chunk_function_call_parts(chunk)
+        if fc_parts:
             saw_function_call = True
-            function_calls.extend(fcs)
+            function_call_parts.extend(fc_parts)
             continue
         if not saw_function_call:
             piece = _chunk_text(chunk)
             if piece:
                 yield piece
 
-    if not function_calls:
+    if not function_call_parts:
         return
 
     # Check whole-turn deadline (12 s)
@@ -282,15 +283,16 @@ def _chat_gemini_stream(prompt: str, history: list | None,
         return
 
     # Limit to max 4 tool calls per turn (Hard Rule 7)
-    if len(function_calls) > config.TOOL_MAX_CALLS_PER_TURN:
-        function_calls = function_calls[:config.TOOL_MAX_CALLS_PER_TURN]
+    if len(function_call_parts) > config.TOOL_MAX_CALLS_PER_TURN:
+        function_call_parts = function_call_parts[:config.TOOL_MAX_CALLS_PER_TURN]
 
     # Execute tools locally
     tool_results = []
-    for fc in function_calls:
+    for part in function_call_parts:
         if time.perf_counter() - turn_start >= turn_deadline:
             tool_results.append({"error": "Turn deadline exceeded."})
             continue
+        fc = part.get("functionCall") or {}
         t_name = fc.get("name", "")
         t_args = fc.get("args") or {}
         res = tools.execute_tool(t_name, t_args)
@@ -302,25 +304,28 @@ def _chat_gemini_stream(prompt: str, history: list | None,
         return
 
     # Round 2: feed tool responses back to Gemini without tools parameter (guarantee answer)
+    # The model turn MUST preserve the exact parts (including thoughtSignature and id) from the candidate.
+    response_parts = []
+    for part, res in zip(function_call_parts, tool_results):
+        fc = part.get("functionCall") or {}
+        fn_name = fc.get("name", "")
+        fr = {
+            "name": fn_name,
+            "response": {"name": fn_name, "content": res},
+        }
+        call_id = part.get("id") or fc.get("id")
+        if call_id:
+            fr["id"] = call_id
+        response_parts.append({"functionResponse": fr})
+
     round2_contents = list(contents)
     round2_contents.append({
         "role": "model",
-        "parts": [
-            {"functionCall": {"name": fc.get("name", ""), "args": fc.get("args") or {}}}
-            for fc in function_calls
-        ],
+        "parts": function_call_parts,
     })
     round2_contents.append({
         "role": "user",
-        "parts": [
-            {
-                "functionResponse": {
-                    "name": fc.get("name", ""),
-                    "response": {"name": fc.get("name", ""), "content": res},
-                }
-            }
-            for fc, res in zip(function_calls, tool_results)
-        ],
+        "parts": response_parts,
     })
 
     body_round2 = {"contents": round2_contents}
