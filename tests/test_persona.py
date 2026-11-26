@@ -126,6 +126,7 @@ def test_what_can_you_do_answers_from_tool_registry():
     reply = jarvis.handle_command("what can you do")
     assert reply is not None
     # Verifies real registered tools appear in the answer
+    assert "open a Google search in your browser" in reply
     assert "date and time" in reply
     assert "disk space" in reply
     assert "battery, CPU, and RAM" in reply
@@ -140,4 +141,5 @@ def test_what_can_you_do_honors_tools_disabled(monkeypatch):
     reply = jarvis.handle_command("what are your capabilities")
     assert reply is not None
     assert "tools are disabled" in reply
+    assert "open a Google search in your browser" in reply
 

@@ -685,7 +685,7 @@ def format_capabilities() -> str:
     if not config.TOOLS_ENABLED:
         return (
             "Right now laptop control tools are disabled. "
-            "I can answer general questions, search Google, or open basic apps."
+            "I can answer general questions, open a Google search in your browser, or open basic apps."
         )
 
     tool_caps = []
@@ -703,7 +703,7 @@ def format_capabilities() -> str:
         tools_clause = "I don't have any laptop control tools enabled right now."
 
     return (
-        f"I can answer questions, search the web, and open basic apps. "
+        f"I can answer questions, open a Google search in your browser, and open basic apps. "
         f"{tools_clause} "
         f"Destructive commands like shutdown are disabled."
     )
