@@ -19,6 +19,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from config import ASSISTANT_NAME, ASSISTANT_NICKNAME
+import config
+import tools
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2")
@@ -187,7 +189,21 @@ def _chunk_text(chunk: dict) -> str:
     )
 
 
+def _chunk_function_calls(chunk: dict) -> list[dict]:
+    """Extract any functionCall items in this streamed chunk."""
+    try:
+        parts = chunk["candidates"][0]["content"]["parts"]
+    except (KeyError, IndexError, TypeError):
+        return []
+    calls = []
+    for part in parts:
+        if isinstance(part, dict) and "functionCall" in part:
+            calls.append(part["functionCall"])
+    return calls
+
+
 def _gemini_headers() -> dict:
+
     """Auth for every Gemini call: the key rides in a header, not the URL.
 
     Google's API overview (ai.google.dev/gemini-api/docs/api-overview) says
@@ -200,22 +216,31 @@ def _gemini_headers() -> dict:
 def _chat_gemini_stream(prompt: str, history: list | None,
                         model: str | None = None, timeout: float = 30,
                         system: str | None = None, max_tokens: int = 150,
-                        temperature: float | None = None):
-    """Stream one Gemini reply.
+                        temperature: float | None = None,
+                        enable_tools: bool = True):
+    """Stream one Gemini reply, handling up to 1 tool round + 1 answer round.
 
-    `system=None` uses Alfred's voice prompt; `system=""` sends none (the
-    benchmark needs full answers, not one-to-three spoken sentences).
+    `system=None` uses Alfred's voice prompt; `system=""` sends none.
     """
     model = model or GEMINI_MODEL
     if system is None:
         system = SYSTEM_PROMPT
-    body = {"contents": _gemini_contents(prompt, history)}
+    contents = _gemini_contents(prompt, history)
+    body = {"contents": contents}
     if system:
         body["system_instruction"] = {"parts": [{"text": system}]}
     generation = {"maxOutputTokens": max_tokens}
     if temperature is not None:
         generation["temperature"] = temperature
     body["generationConfig"] = generation
+
+    turn_start = time.perf_counter()
+    turn_deadline = config.TOOL_TURN_DEADLINE
+
+    decls = tools.get_gemini_declarations() if (enable_tools and config.TOOLS_ENABLED) else []
+    if decls:
+        body["tools"] = decls
+
     resp = requests.post(
         f"{GEMINI_URL}/{model}:streamGenerateContent?alt=sse",
         headers=_gemini_headers(),
@@ -224,7 +249,96 @@ def _chat_gemini_stream(prompt: str, history: list | None,
         stream=True,
     )
     resp.raise_for_status()
+
+    function_calls = []
+    saw_function_call = False
+
     for line in resp.iter_lines():
+        if not line:
+            continue
+        line = line.decode("utf-8")
+        if not line.startswith("data:"):
+            continue
+        payload = line[5:].strip()
+        if not payload:
+            continue
+        chunk = json.loads(payload)
+        fcs = _chunk_function_calls(chunk)
+        if fcs:
+            saw_function_call = True
+            function_calls.extend(fcs)
+            continue
+        if not saw_function_call:
+            piece = _chunk_text(chunk)
+            if piece:
+                yield piece
+
+    if not function_calls:
+        return
+
+    # Check whole-turn deadline (12 s)
+    if time.perf_counter() - turn_start >= turn_deadline:
+        yield "That took too long, ask me again."
+        return
+
+    # Limit to max 4 tool calls per turn (Hard Rule 7)
+    if len(function_calls) > config.TOOL_MAX_CALLS_PER_TURN:
+        function_calls = function_calls[:config.TOOL_MAX_CALLS_PER_TURN]
+
+    # Execute tools locally
+    tool_results = []
+    for fc in function_calls:
+        if time.perf_counter() - turn_start >= turn_deadline:
+            tool_results.append({"error": "Turn deadline exceeded."})
+            continue
+        t_name = fc.get("name", "")
+        t_args = fc.get("args") or {}
+        res = tools.execute_tool(t_name, t_args)
+        tool_results.append(res)
+
+    elapsed = time.perf_counter() - turn_start
+    if elapsed >= turn_deadline:
+        yield "That took too long, ask me again."
+        return
+
+    # Round 2: feed tool responses back to Gemini without tools parameter (guarantee answer)
+    round2_contents = list(contents)
+    round2_contents.append({
+        "role": "model",
+        "parts": [
+            {"functionCall": {"name": fc.get("name", ""), "args": fc.get("args") or {}}}
+            for fc in function_calls
+        ],
+    })
+    round2_contents.append({
+        "role": "user",
+        "parts": [
+            {
+                "functionResponse": {
+                    "name": fc.get("name", ""),
+                    "response": {"name": fc.get("name", ""), "content": res},
+                }
+            }
+            for fc, res in zip(function_calls, tool_results)
+        ],
+    })
+
+    body_round2 = {"contents": round2_contents}
+    if system:
+        body_round2["system_instruction"] = {"parts": [{"text": system}]}
+    body_round2["generationConfig"] = generation
+
+    rem_timeout = max(1.0, min(timeout, turn_deadline - (time.perf_counter() - turn_start)))
+    resp2 = requests.post(
+        f"{GEMINI_URL}/{model}:streamGenerateContent?alt=sse",
+        headers=_gemini_headers(),
+        json=body_round2,
+        timeout=rem_timeout,
+        stream=True,
+    )
+    resp2.raise_for_status()
+
+    for line in resp2.iter_lines():
         if not line:
             continue
         line = line.decode("utf-8")
@@ -236,6 +350,7 @@ def _chat_gemini_stream(prompt: str, history: list | None,
         piece = _chunk_text(json.loads(payload))
         if piece:
             yield piece
+
 
 
 def _chat_groq_stream(prompt: str, history: list | None):
