@@ -51,6 +51,7 @@ PENDING = {
     "tool": None,
     "arg_hash": None,
     "description": None,
+    "args": {},
     "expires": 0.0,
     "wake_heard": False,
 }
@@ -646,6 +647,7 @@ def _request_confirm(action: str, description: str, wake_heard: bool,
         tool=tool_name,
         arg_hash=arg_h,
         description=description,
+        args=args or {},
         expires=time.time() + config.TOOL_CONFIRM_TIMEOUT,
         wake_heard=True,
     )
@@ -653,7 +655,8 @@ def _request_confirm(action: str, description: str, wake_heard: bool,
 
 
 def _run_confirmed(action: str) -> str:
-    PENDING.update(action=None, tool=None, arg_hash=None, description=None, expires=0.0, wake_heard=False)
+    saved_args = dict(PENDING.get("args") or {})
+    PENDING.update(action=None, tool=None, arg_hash=None, description=None, args={}, expires=0.0, wake_heard=False)
     if action == "shutdown":
         subprocess.Popen(["shutdown", "/s", "/t", "60"], shell=False)
         return "Initiating shutdown in sixty seconds. Say 'abort shutdown' to cancel."
@@ -663,6 +666,16 @@ def _run_confirmed(action: str) -> str:
     if action == "lock":
         subprocess.Popen(["rundll32.exe", "user32.dll,LockWorkStation"], shell=False)
         return "Locking your workstation now."
+    if action == "job_eval":
+        target_url = saved_args.get("url")
+        if not target_url:
+            return "No job link found to evaluate."
+        from job_assistant import runner
+        try:
+            res = runner.process_job_link_j1(target_url, headless=False)
+            return res.get("spoken_summary") or res.get("message") or "Finished checking that job page."
+        except Exception as e:
+            return f"Couldn't read that job page: {e}"
     return "Nothing to confirm."
 
 
@@ -739,6 +752,30 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
     if re.search(r"\b(what can you do|what are your capabilities|what are you capable of|what tools (do you have|can you run)|list your tools)\b", p):
         _rule("capabilities")
         return format_capabilities()
+
+    # Job link evaluation (Phase J1)
+    m_job = re.search(r"\b(?:check|evaluate|read|analyze)?\s*job\s+(?:link|posting|url)?\s*(?P<url>[a-zA-Z0-9+.-]+:[^\s]+)", p, re.IGNORECASE)
+    if not m_job and ("://" in p or p.startswith("http")):
+        if any(portal in p for portal in ("greenhouse", "lever", "workday", "ashby", "naukri", "linkedin", "forms.gle", "docs.google.com/forms", "jobs", "careers")):
+            m_job = re.search(r"(?P<url>[a-zA-Z0-9+.-]+:[^\s]+)", p)
+
+    if m_job:
+        raw_url = m_job.group("url").rstrip(".,!?;:")
+        from job_assistant.url_safety import validate_job_url, UnsafeURLError
+        try:
+            norm_url, hostname = validate_job_url(raw_url)
+        except UnsafeURLError as exc:
+            _rule("job_eval_unsafe")
+            return f"I can't open that URL: {exc}"
+
+        _rule("job_eval_request")
+        return _request_confirm(
+            action="job_eval",
+            description=f"open the job link from {hostname} in your browser",
+            wake_heard=wake_heard,
+            args={"url": norm_url, "hostname": hostname},
+            tool="job_eval",
+        )
 
     if re.search(r"\b(what|current) time\b|\btime is it\b", p):
         _rule("time")
