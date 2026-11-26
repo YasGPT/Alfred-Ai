@@ -1,0 +1,1 @@
+"""Alfred local backend package."""

@@ -10,3 +10,7 @@ job_matches.md
 .alfred/
 profile.json
 resumes/
+backend/alfred.db
+backend/.env
+backend/__pycache__/
+__pycache__/
