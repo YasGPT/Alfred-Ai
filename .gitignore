@@ -5,3 +5,8 @@ models/
 __pycache__/
 *.pyc
 compare_run.txt
+data/
+job_matches.md
+.alfred/
+profile.json
+resumes/

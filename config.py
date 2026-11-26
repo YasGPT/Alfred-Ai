@@ -1,6 +1,7 @@
 """Central configuration — single source of truth for the assistant."""
 
 import os
+import sys
 
 from dotenv import load_dotenv
 
@@ -92,4 +93,13 @@ TOOL_TURN_DEADLINE = float(os.getenv("TOOL_TURN_DEADLINE", "12.0"))
 TOOL_CALL_TIMEOUT = float(os.getenv("TOOL_CALL_TIMEOUT", "5.0"))
 TOOL_CONFIRM_TIMEOUT = float(os.getenv("TOOL_CONFIRM_TIMEOUT", "15.0"))
 TOOL_MAX_FILES_WALKED = int(os.getenv("TOOL_MAX_FILES_WALKED", "20000"))
+
+# --- Central Data Directory ---
+try:
+    from job_assistant.data_dir import get_data_dir
+    DATA_DIR = get_data_dir()
+except Exception as _data_dir_err:
+    print(f"[config] WARNING: Invalid ALFRED_DATA_DIR: {_data_dir_err}", file=sys.stderr)
+    DATA_DIR = None
+
 
