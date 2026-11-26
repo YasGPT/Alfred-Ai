@@ -119,13 +119,21 @@ def test_all_models_failing_falls_back_to_groq(setup, monkeypatch):
     monkeypatch.setattr(brain, "GROQ_API_KEY", "groq-key")
     monkeypatch.setattr(brain, "GROQ_MODEL", "llama-test")
     calls = []
+    groq_args = []
     monkeypatch.setattr(brain, "_chat_gemini_stream", scripted({
         "gemini-a": [HttpError(503), HttpError(503)],
         "gemini-b": [HttpError(503), HttpError(503)],
     }, calls))
-    monkeypatch.setattr(brain, "_chat_groq_stream",
-                        lambda prompt, history: iter(["groq ", "says hi"]))
-    assert "".join(brain.ask_stream("q")) == "groq says hi"
+
+    def mock_groq_stream(prompt, history, is_fallback=False):
+        groq_args.append(is_fallback)
+        return iter(["groq ", "says hi"])
+
+    monkeypatch.setattr(brain, "_chat_groq_stream", mock_groq_stream)
+    reply = "".join(brain.ask_stream("q"))
+    assert brain.FALLBACK_SPOKEN_ALERT in reply
+    assert "groq says hi" in reply
+    assert groq_args == [True]
     assert brain.LAST_ANSWER["backend"] == "groq"
     assert brain.LAST_ANSWER["model"] == "llama-test"
 
@@ -136,13 +144,21 @@ def test_groq_failure_falls_back_to_ollama(setup, monkeypatch):
                         lambda *a, **k: (_ for _ in ()).throw(HttpError(503)))
     monkeypatch.setattr(brain, "_check_ollama", lambda: True)
 
-    def groq_boom(prompt, history):
+    def groq_boom(prompt, history, **k):
         raise ConnectionError("groq down")
 
+    ollama_args = []
+
+    def mock_ollama_stream(prompt, history, is_fallback=False):
+        ollama_args.append(is_fallback)
+        return iter(["local answer"])
+
     monkeypatch.setattr(brain, "_chat_groq_stream", groq_boom)
-    monkeypatch.setattr(brain, "_chat_ollama_stream",
-                        lambda prompt, history: iter(["local answer"]))
-    assert "".join(brain.ask_stream("q")) == "local answer"
+    monkeypatch.setattr(brain, "_chat_ollama_stream", mock_ollama_stream)
+    reply = "".join(brain.ask_stream("q"))
+    assert brain.FALLBACK_SPOKEN_ALERT in reply
+    assert "local answer" in reply
+    assert ollama_args == [True]
     assert brain.LAST_ANSWER["backend"] == "ollama"
 
 
@@ -150,9 +166,29 @@ def test_everything_failing_gives_the_builtin_answer(setup, monkeypatch):
     monkeypatch.setattr(brain, "_chat_gemini_stream",
                         lambda *a, **k: (_ for _ in ()).throw(HttpError(503)))
     reply = "".join(brain.ask_stream("tell me something"))
+    assert brain.FALLBACK_SPOKEN_ALERT in reply
     assert "can't reach my AI backend" in reply
     assert brain.LAST_ANSWER["backend"] == "builtin"
     assert any("503" in f for f in brain.LAST_ANSWER["failed"])
+
+
+def test_fallback_system_note_included_when_fallback():
+    msgs_normal = brain._build_messages("hi", None, is_fallback=False)
+    assert brain.FALLBACK_SYSTEM_NOTE not in msgs_normal[0]["content"]
+
+    msgs_fallback = brain._build_messages("hi", None, is_fallback=True)
+    assert brain.FALLBACK_SYSTEM_NOTE in msgs_fallback[0]["content"]
+    assert "NO tools" in msgs_fallback[0]["content"]
+
+
+def test_no_fallback_alert_when_gemini_not_configured(monkeypatch):
+    monkeypatch.setattr(brain, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(brain, "GROQ_API_KEY", "groq-key")
+    monkeypatch.setattr(brain, "_chat_groq_stream",
+                        lambda prompt, history, **k: iter(["groq only"]))
+    reply = "".join(brain.ask_stream("q"))
+    assert brain.FALLBACK_SPOKEN_ALERT not in reply
+    assert reply == "groq only"
 
 
 def test_failure_details_never_carry_the_key(setup, monkeypatch):

@@ -60,6 +60,13 @@ SYSTEM_PROMPT = (
     f"You are {ASSISTANT_NAME}, and that is what you call yourself."
 )
 
+FALLBACK_SPOKEN_ALERT = "I couldn't reach my main brain, so my backup brain is answering. "
+FALLBACK_SYSTEM_NOTE = (
+    "NOTE: You are a fallback text-only model. You have NO tools and NO access to this computer's "
+    "filesystem or system controls. You must never claim, offer, or pretend to control the laptop, "
+    "check files, or run commands."
+)
+
 _backend = None
 
 # What actually answered the last turn: for the [timing] line and the log.
@@ -78,20 +85,25 @@ def _check_ollama() -> bool:
         return False
 
 
-def _build_messages(prompt: str, history: list | None) -> list:
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+def _build_messages(prompt: str, history: list | None,
+                    is_fallback: bool = False) -> list:
+    system_content = SYSTEM_PROMPT
+    if is_fallback:
+        system_content = f"{SYSTEM_PROMPT}\n\n{FALLBACK_SYSTEM_NOTE}"
+    messages = [{"role": "system", "content": system_content}]
     if history:
         messages.extend(history[-MAX_HISTORY_TURNS * 2:])
     messages.append({"role": "user", "content": prompt})
     return messages
 
 
-def _chat_ollama(prompt: str, history: list | None) -> str:
+def _chat_ollama(prompt: str, history: list | None,
+                 is_fallback: bool = False) -> str:
     resp = requests.post(
         f"{OLLAMA_URL}/api/chat",
         json={
             "model": OLLAMA_MODEL,
-            "messages": _build_messages(prompt, history),
+            "messages": _build_messages(prompt, history, is_fallback=is_fallback),
             "stream": False,
             "options": {"num_predict": 150},
         },
@@ -101,7 +113,8 @@ def _chat_ollama(prompt: str, history: list | None) -> str:
     return resp.json()["message"]["content"].strip()
 
 
-def _chat_groq(prompt: str, history: list | None) -> str:
+def _chat_groq(prompt: str, history: list | None,
+               is_fallback: bool = False) -> str:
     resp = requests.post(
         GROQ_URL,
         headers={
@@ -110,7 +123,7 @@ def _chat_groq(prompt: str, history: list | None) -> str:
         },
         json={
             "model": GROQ_MODEL,
-            "messages": _build_messages(prompt, history),
+            "messages": _build_messages(prompt, history, is_fallback=is_fallback),
             "max_tokens": 150,
             "temperature": 0.7,
         },
@@ -136,12 +149,13 @@ def _fallback(prompt: str) -> str:
     )
 
 
-def _chat_ollama_stream(prompt: str, history: list | None):
+def _chat_ollama_stream(prompt: str, history: list | None,
+                        is_fallback: bool = False):
     resp = requests.post(
         f"{OLLAMA_URL}/api/chat",
         json={
             "model": OLLAMA_MODEL,
-            "messages": _build_messages(prompt, history),
+            "messages": _build_messages(prompt, history, is_fallback=is_fallback),
             "stream": True,
             "options": {"num_predict": 150},
         },
@@ -358,7 +372,8 @@ def _chat_gemini_stream(prompt: str, history: list | None,
 
 
 
-def _chat_groq_stream(prompt: str, history: list | None):
+def _chat_groq_stream(prompt: str, history: list | None,
+                      is_fallback: bool = False):
     resp = requests.post(
         GROQ_URL,
         headers={
@@ -367,7 +382,7 @@ def _chat_groq_stream(prompt: str, history: list | None):
         },
         json={
             "model": GROQ_MODEL,
-            "messages": _build_messages(prompt, history),
+            "messages": _build_messages(prompt, history, is_fallback=is_fallback),
             "max_tokens": 150,
             "temperature": 0.7,
             "stream": True,
@@ -687,11 +702,18 @@ def ask_stream(prompt: str, history: list | None = None):
         if produced:
             return
 
+    # If Gemini was attempted and failed, any subsequent backend is a fallback
+    is_fallback = bool(GEMINI_API_KEY and errors)
+    fallback_spoken = False
+
     if GROQ_API_KEY:
         produced = False
         for piece in _stream_from(
-                "groq", lambda: _chat_groq_stream(prompt, history), errors,
+                "groq", lambda: _chat_groq_stream(prompt, history, is_fallback=is_fallback), errors,
                 model=GROQ_MODEL):
+            if is_fallback and not fallback_spoken:
+                yield FALLBACK_SPOKEN_ALERT
+                fallback_spoken = True
             produced = True
             yield piece
         if produced:
@@ -700,8 +722,11 @@ def ask_stream(prompt: str, history: list | None = None):
     if _ollama_available():
         produced = False
         for piece in _stream_from(
-                "ollama", lambda: _chat_ollama_stream(prompt, history), errors,
+                "ollama", lambda: _chat_ollama_stream(prompt, history, is_fallback=is_fallback), errors,
                 model=OLLAMA_MODEL):
+            if is_fallback and not fallback_spoken:
+                yield FALLBACK_SPOKEN_ALERT
+                fallback_spoken = True
             produced = True
             yield piece
         if produced:
@@ -709,6 +734,8 @@ def ask_stream(prompt: str, history: list | None = None):
 
     LAST_ANSWER["backend"] = "builtin"
     LAST_ANSWER["failed"] = errors
+    if is_fallback and not fallback_spoken:
+        yield FALLBACK_SPOKEN_ALERT
     yield _fallback(prompt)
 
 
