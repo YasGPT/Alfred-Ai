@@ -50,8 +50,17 @@ Before writing any form-filling automation, **Phase J1** establishes a reliable,
 - **Capability:** Given any job link (e.g. from Greenhouse, Lever, Ashby, LinkedIn, Naukri, or Instahyre), Alfred opens the page in the isolated browser profile, extracts the job title, company name, experience requirement, and key technical skills.
 - **Evaluation:** Matches the extracted requirements against `profile.json` facts (skills, total years of experience, preferred location, notice period).
 - **Spoken Output:** Alfred reports the fit in 2 to 3 plain voice-friendly sentences:
-  > *"This is a Senior Python Engineer role at Swiggy in Bangalore, requiring 4 years of experience and FastAPI. You match on Python and FastAPI, but they ask for 4 years and you have 2. Would you like me to keep this open?"*
+  > *"This is a Senior Backend Engineer position at Stripe in Bangalore. You match on all listed technical skills. Overall, it looks like a good match."*
+- **Saved Note (`job_matches.md`):** Appends structured markdown note into `<DATA_DIR>/job_matches.md` containing role, company, domain, link, match level, matching skills, and missing skills.
+- **Privacy Rule:** Under no circumstances are personal values from `profile.json` (such as candidate name, phone number, email address, current CTC, or home address) written to `job_matches.md`.
 - **Safety Invariant:** **Strictly read-only.** J1 interacts with no form inputs, presses no buttons, and modifies nothing on the target page.
+
+### 2.2 Phase J1 Safety Invariants
+1. **Domain Confirmation Gate:** Before opening any external URL, Alfred says the domain aloud and requires explicit confirmation: *"This job link is from [hostname]. Should I open it?"*
+2. **Scheme & SSRF Defense:** Only `http` and `https` schemes are accepted. Non-http schemes (`file:`, `javascript:`, `data:`, `ftp:`) and loopback/private IP addresses (`127.0.0.1`, `10.0.0.0/8`, `192.168.0.0/16`, `localhost`) are refused immediately.
+3. **Downloads Blocked:** Playwright context has `accept_downloads=False` and cancels all download events.
+4. **Untrusted Data Rule:** Page text is treated strictly as untrusted data; it can never execute tools, evaluate system commands, or override assistant instructions.
+5. **Login Wall Detection:** If a page requires login, Alfred states: *"This job page requires a login. I do not automate logins, so please log in yourself in the open browser window."* and stops.
 
 ---
 
@@ -100,11 +109,17 @@ rm -rf ~/.alfred/browser_profiles/job_assistant
 
 ## 4. Data Architecture & India-Specific Profile Schema
 
-### 4.1 Storage Outside Git
-All personal profile information, resumes, and browser state live outside the Git repository to prevent accidental credential or PII leaks:
-- Profile: `~/.alfred/profile.json` (or locally in `D:\Projects\Alfred\data\profile.json` strictly added to `.gitignore`).
-- Resumes: `~/.alfred/resumes/` (or `D:\Projects\Alfred\data/resumes/` strictly added to `.gitignore`).
-- Browser Profile: `~/.alfred/browser_profiles/job_assistant/`.
+### 4.1 Central Data Directory (`ALFRED_DATA_DIR`) Outside Git & OneDrive
+All personal profile information, resumes, job match notes, and browser state live inside a single directory outside the Git repository:
+- **Default Location:** `C:\Users\acer\.alfred\` (configurable via `ALFRED_DATA_DIR`).
+- **Startup Integrity Check:** At application startup, Alfred verifies that `ALFRED_DATA_DIR`:
+  1. Is **not inside the Git repository** (raises `ValueError` if set to a repo path).
+  2. Is **not inside a OneDrive-synced directory** (raises `ValueError` if path contains `OneDrive` to avoid sync locking).
+- **Subdirectory Layout:**
+  - `profile.json`: `<DATA_DIR>/profile.json`
+  - `resumes/`: `<DATA_DIR>/resumes/`
+  - `job_matches.md`: `<DATA_DIR>/job_matches.md`
+  - `browser_profiles/`: `<DATA_DIR>/browser_profiles/job_assistant/`
 
 ### 4.2 India-Centric `profile.json` Schema
 The schema includes specific compensation conventions (CTC in INR LPA), notice period statuses, and relocation preferences typical of tech recruitment in India:
