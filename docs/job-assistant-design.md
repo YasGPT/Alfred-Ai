@@ -7,78 +7,108 @@
 
 ---
 
-## 1. Executive Summary & Vision
+## 1. Executive Summary & Philosophy
 
-In alignment with **Alfred's Project Brief**, Alfred acts as a personal, capable friend to the user (Yasar)—handling real-world tasks with safety, privacy, and voice-first interaction. 
+In alignment with **Alfred's Project Brief**, Alfred serves as a capable, honest, and personal voice assistant for Yasar. 
 
-The **Job Application Assistant** automates the repetitive, tedious parts of job hunting: opening application links, reading job requirements, matching them against Yasar's verified background, filling complex multi-step application forms, and presenting a concise spoken summary.
+The **Job Application Assistant** automates the labor-intensive parts of job searching in the Indian and global tech markets: opening postings, extracting requirements, evaluating qualifications against Yasar's verified profile, filling application forms, and presenting a pre-submission verification list before requiring an explicit spoken confirmation to submit.
 
-Crucially, it adheres to Alfred’s core safety tenets:
-- **Zero Hallucination Policy:** Alfred **never** guesses or invents work experience, metrics, or credentials. Any unknown question is asked to Yasar directly by voice and stored permanently in `profile.json`.
-- **Absolute Human Confirmation:** Alfred will **never** click "Submit" automatically. Every submission requires an explicit, spoken confirmation within a 15-second window.
-- **Strict Profile Isolation:** Automated browsing runs in a separate, sandboxed Chrome profile completely segregated from Yasar's personal browsing history, cookies, and saved passwords.
+### Core Architectural Tenets:
+1. **Measurable Confidence Mapping:** We avoid vague slogans like "zero hallucination." Every mapping between a form label and Yasar's profile has a quantifiable confidence score. Mappings below the confidence threshold require explicit spoken input from Yasar. Before any submission, Alfred presents an exhaustive list of every filled value.
+2. **Honest Bot Handling (No Deceptive Evasion):** We do not use evasion flags like `--disable-blink-features=AutomationControlled` or synthetic human typing jitter. If a site detects automation or presents an anti-bot checkpoint, Alfred halts, informs Yasar via voice, and yields control so Yasar can proceed manually.
+3. **India-Centric Job Portal Strategy:** Portals are strictly categorized. Supported direct forms (Google Forms, Company Career Pages, Greenhouse, Lever, Ashby) support automated filling. High-friction or login-gated portals (LinkedIn, Naukri, Instahyre, Workday) operate strictly in **Read-and-Compare Mode** (no form filling and no login automation).
+4. **Human Execution of Final Action:** During manual real-world testing, Alfred operates in fill-only mode, and Yasar personally presses the submit button.
+5. **Phased Delivery Starting with J1:** Full form filling is preceded by **Phase J1 (Read-Only Role Matcher)** to deliver immediate voice-first value without web write risks.
 
 ```mermaid
 flowchart TD
-    A["Job Link Received\n(Voice or Android Share)"] --> B["Playwright Engine\n(Dedicated Sandbox Profile)"]
-    B --> C["Extract Job Description\n& Form Fields"]
-    C --> D["Deterministic Matcher\n(profile.json + resumes/)"]
-    D -->|"Field Missing in profile.json"| E["Voice Prompt to User:\n'What should I answer for X?'"]
-    E -->|"Spoken Answer"| F["Update profile.json\n& Continue Filling"]
-    D -->|"All Fields Resolved"| G["Fill Form & Upload PDF Resume"]
-    G --> H["Read Spoken Summary to User\n(Role, Company, Key Fields)"]
-    H --> I{"Spoken Confirmation:\n'Submit this application?'"}
-    I -->|"Explicit 'Submit' / 'Yes' (15s)"| J["Submit Application & Log Audit Entry"]
-    I -->|"Cancel / Timeout / No"| K["Leave Form Filled for Manual Review"]
+    A["Job Link Received\n(Voice command or Android Share)"] --> B["Playwright Engine\n(Isolated Sandbox Profile)"]
+    B --> C["Extract Job Title, Company,\n& Requirements (Phase J1)"]
+    C --> D["Confidence Evaluation Engine\n(Matches against profile.json)"]
+    D --> E["Spoken Voice Summary:\nRole Fit, Matches & Missing Skills"]
+    E --> F{"Form Filling Supported?\n(Google Forms / Career Page / ATS)"}
+    F -->|"No: LinkedIn / Naukri / Instahyre"| G["Read-and-Compare Only:\nHalts with job summary"]
+    F -->|"Yes: Greenhouse / Lever / Ashby / GForms"| H["Extract & Map Form Inputs"]
+    H -->|"Confidence < 0.85"| I["Voice Prompt to User:\n'What should I answer for X?'"]
+    I -->|"User Spoken Answer"| J["Update profile.json & Fill Field"]
+    H -->|"Confidence >= 0.85"| K["Map Directly from profile.json"]
+    J --> L["Attach Resume PDF (Proposed & Approved)"]
+    K --> L
+    L --> M["List Every Filled Field on Screen\n& Read Spoken Summary"]
+    M --> N{"Spoken Confirmation Gate:\n'Submit this application?'"}
+    N -->|"Explicit 'Submit' within 15s"| O["Click Submit & Log Audit Record"]
+    N -->|"Cancel / Timeout / Reject"| P["Leave Form Open for Manual Review"]
 ```
 
 ---
 
-## 2. Browser Automation & Profile Isolation (Playwright Engine)
+## 2. Phase J1: Read-Only Role & Requirements Matcher
 
-### 2.1 Profile Isolation Architecture
-Personal web browsers contain banking sessions, personal email, autofill data, and saved passwords. Allowing an automated script or LLM agent to touch the personal profile violates Hard Rule 8 (Privacy) and Hard Rule 1 (Safety).
+Before writing any form-filling automation, **Phase J1** establishes a reliable, non-destructive foundation.
 
-```
-C:\Users\acer\
-├── AppData\Local\Google\Chrome\User Data\               <-- PERSONAL CHROME (OFF LIMITS)
-│   ├── Default\ (Personal logins, history, passwords)
-└── .alfred\
-    └── browser_profiles\
-        └── job_assistant\                              <-- DEDICATED SANDBOX PROFILE
-            ├── Default\ (Job board cookies, applicant sessions)
-            └── Local State
-```
-
-### 2.2 Playwright Configuration Parameters
-- **Engine:** Python `playwright.async_api` using `launch_persistent_context`.
-- **User Data Directory:** `~/.alfred/browser_profiles/job_assistant` (isolated dedicated directory).
-- **Execution Mode:** Visible browser window (`headless=False`) by default so Yasar can visually watch Alfred fill the form on his laptop screen in real time.
-- **Anti-Bot Hygiene:**
-  - Launch args: `['--disable-blink-features=AutomationControlled', '--no-default-browser-check']`
-  - Realistic user-agent string and viewport dimensions (`1920x1080`).
-  - Humanized keystroke jitter (30ms–90ms random delays) and natural click mechanics.
-- **Crash Recovery & Lock Handling:** Persistent contexts lock the user data directory. The engine checks for stale `.lock` or singleton process IDs before launching, preventing orphaned instances.
+### 2.1 Scope of Phase J1
+- **Capability:** Given any job link (e.g. from Greenhouse, Lever, Ashby, LinkedIn, Naukri, or Instahyre), Alfred opens the page in the isolated browser profile, extracts the job title, company name, experience requirement, and key technical skills.
+- **Evaluation:** Matches the extracted requirements against `profile.json` facts (skills, total years of experience, preferred location, notice period).
+- **Spoken Output:** Alfred reports the fit in 2 to 3 plain voice-friendly sentences:
+  > *"This is a Senior Python Engineer role at Swiggy in Bangalore, requiring 4 years of experience and FastAPI. You match on Python and FastAPI, but they ask for 4 years and you have 2. Would you like me to keep this open?"*
+- **Safety Invariant:** **Strictly read-only.** J1 interacts with no form inputs, presses no buttons, and modifies nothing on the target page.
 
 ---
 
-## 3. Data Source of Truth & Zero-Hallucination Policy
+## 3. Browser Automation & Profile Sandboxing
 
-### 3.1 Data Architecture
-All factual data comes from two local directories inside Alfred's workspace:
-1. `data/profile.json`: Structured personal and professional facts.
-2. `data/resumes/`: Tailored PDF resumes.
+### 3.1 Sandboxed Profile Directory
+Automation runs in a completely separate Chrome user data directory so it cannot access personal browsing history, personal cookies, or saved passwords:
 
 ```
-data/
-├── profile.json
-└── resumes/
-    ├── Yasar_FullStack_Resume.pdf
-    ├── Yasar_Backend_Python_Resume.pdf
-    └── Yasar_AI_Systems_Resume.pdf
+~/.alfred/browser_profiles/job_assistant/
+├── Default/
+│   ├── Cookies (Job session cookies only)
+│   └── History
+└── Local State
 ```
 
-### 3.2 `profile.json` Schema Specification
+### 3.2 Detection & Anti-Bot Rule: Honest Failure Handling
+- **No Deceptive Evasion:** We explicitly do **not** inject `--disable-blink-features=AutomationControlled` or spoof typing jitter. Modern anti-bot solutions (Cloudflare, Akamai, Datadome) flag inconsistencies in patched browsers.
+- **The Honest Detection Rule:** If a website blocks navigation, presents a CAPTCHA, or flags the session:
+  1. Playwright immediately pauses execution without attempting bypasses.
+  2. Alfred speaks clearly: *"The site is showing a verification check or blocked automation. I've left the browser open on your screen so you can continue manually."*
+  3. Alfred exits the automation loop cleanly, leaving the browser open for Yasar.
+
+### 3.3 Documented Profile Cleanup Instructions
+Job application cookies and local storage accumulate over time. To clean or reset the sandbox profile:
+
+#### Windows PowerShell:
+```powershell
+# 1. Ensure Playwright/Chrome processes are terminated
+Get-Process -Name "chrome" -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "*job_assistant*" } | Stop-Process -Force
+
+# 2. Complete Profile Reset (Wipes all cookies, sessions, and cache)
+Remove-Item -Path "$HOME\.alfred\browser_profiles\job_assistant" -Recurse -Force -ErrorAction SilentlyContinue
+
+# 3. Cache-Only Cleanup (Preserves any active login sessions)
+Remove-Item -Path "$HOME\.alfred\browser_profiles\job_assistant\Default\Cache\*" -Recurse -Force -ErrorAction SilentlyContinue
+```
+
+#### Bash (Linux/macOS / WSL):
+```bash
+# Complete reset
+rm -rf ~/.alfred/browser_profiles/job_assistant
+```
+
+---
+
+## 4. Data Architecture & India-Specific Profile Schema
+
+### 4.1 Storage Outside Git
+All personal profile information, resumes, and browser state live outside the Git repository to prevent accidental credential or PII leaks:
+- Profile: `~/.alfred/profile.json` (or locally in `D:\Projects\Alfred\data\profile.json` strictly added to `.gitignore`).
+- Resumes: `~/.alfred/resumes/` (or `D:\Projects\Alfred\data/resumes/` strictly added to `.gitignore`).
+- Browser Profile: `~/.alfred/browser_profiles/job_assistant/`.
+
+### 4.2 India-Centric `profile.json` Schema
+The schema includes specific compensation conventions (CTC in INR LPA), notice period statuses, and relocation preferences typical of tech recruitment in India:
+
 ```json
 {
   "personal": {
@@ -86,282 +116,181 @@ data/
     "legal_last_name": "A",
     "preferred_name": "Yasar",
     "email": "yasar@example.com",
-    "phone": "+91-XXXXXXXXXX",
-    "country_code": "+91",
-    "address": {
-      "city": "Chennai",
-      "state": "Tamil Nadu",
-      "country": "India",
-      "postal_code": "600001"
-    },
+    "phone": "+91-9876543210",
+    "current_city": "Chennai",
+    "state": "Tamil Nadu",
+    "country": "India",
+    "postal_code": "600001",
     "links": {
-      "linkedin": "https://linkedin.com/in/yasar",
+      "linkedin": "https://www.linkedin.com/in/yasar",
       "github": "https://github.com/yasar",
       "portfolio": "https://yasar.dev"
     }
   },
+  "india_job_market": {
+    "notice_period_days": 30,
+    "notice_period_negotiable": true,
+    "currently_serving_notice": false,
+    "last_working_day": null,
+    "current_ctc_lpa": 12.0,
+    "current_fixed_ctc_lpa": 11.0,
+    "current_variable_ctc_lpa": 1.0,
+    "expected_ctc_lpa": 16.0,
+    "preferred_locations": ["Chennai", "Bangalore", "Hyderabad", "Remote"],
+    "open_to_relocation": true,
+    "work_mode_preference": "Hybrid"
+  },
   "work_authorization": {
-    "legally_authorized_to_work_in_country": true,
-    "requires_sponsorship_now_or_future": false,
-    "country_of_citizenship": "India",
-    "notice_period_days": 30
+    "authorized_to_work_in_india": true,
+    "requires_sponsorship": false,
+    "country_of_citizenship": "India"
   },
-  "demographics": {
-    "gender": "Decline to self-identify",
-    "veteran_status": "I am not a veteran",
-    "disability_status": "I do not have a disability"
-  },
-  "compensation": {
-    "currency": "INR",
-    "desired_annual_salary": "Negotiable",
-    "minimum_annual_salary": "1200000"
-  },
-  "education": [
-    {
-      "institution": "University Name",
-      "degree": "Bachelor of Technology",
-      "field_of_study": "Computer Science",
-      "start_year": 2020,
-      "end_year": 2024
-    }
-  ],
   "experience_summary": {
-    "total_years_experience": 2,
-    "primary_skills": ["Python", "FastAPI", "React", "PostgreSQL", "Playwright", "Docker"],
-    "recent_title": "Software Engineer"
+    "total_years_experience": 2.5,
+    "primary_role": "Backend Engineer",
+    "skills": ["Python", "FastAPI", "PostgreSQL", "Docker", "Redis", "Playwright"],
+    "education": [
+      {
+        "degree": "B.Tech Computer Science",
+        "institution": "Anna University",
+        "graduation_year": 2023,
+        "cgpa": 8.5
+      }
+    ]
   },
-  "custom_answers_archive": {
-    "how many years of python experience do you have?": "2",
-    "are you comfortable working in a hybrid model?": "Yes",
-    "what is your current notice period?": "30 days"
+  "user_decisions_archive": {
+    "salary_default_strategy": "ask_every_time",
+    "demographic_answers": {},
+    "custom_qa": {
+      "are you willing to work from office 3 days a week?": "Yes"
+    }
   }
 }
 ```
 
-### 3.3 Zero-Hallucination Voice Resolution Flow
-When an ATS form poses an unfamiliar question (e.g. *"Have you used Kubernetes in production?"* or *"What is your expected CTC?"*):
-1. The engine searches `profile.json` and `custom_answers_archive` using normalized string similarity.
-2. If match confidence is below 85%:
-   - Alfred pauses Playwright automation.
-   - Alfred interrupts via voice: *"Yasar, the application is asking: 'Have you used Kubernetes in production?' How should I answer?"*
-   - Alfred listens to Yasar's spoken answer via Google STT.
-   - Alfred confirms: *"Got it, answering: '1 year of staging experience'. Should I remember this for future jobs?"*
-   - If confirmed, Alfred updates `custom_answers_archive` in `profile.json` and resumes filling.
-3. Under **no circumstances** does the cloud LLM invent project experience, degrees, or years.
-
 ---
 
-## 4. End-to-End Application Workflow
+## 5. Measurable Confidence Mapping Engine
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Yasar (Voice)
-    participant Jar as Alfred Voice Loop (jarvis.py)
-    participant Engine as Playwright Job Engine
-    participant Brain as Gemini Brain (Field Mapping)
-    participant Web as Target Job Page (ATS)
+Rather than relying on vague "zero hallucination" claims, Alfred enforces a **deterministic, metric-driven mapping engine**:
 
-    User->>Jar: "Hey Alfred, apply to this job link"
-    Jar->>Engine: launch_application(url)
-    Engine->>Web: Navigate to URL in Sandbox Chrome
-    Web-->>Engine: Render Job Page
-    Engine->>Engine: Extract Job Title, Company, Description
-    Engine->>Brain: Extract Form Inputs (Clean Label List)
-    Brain-->>Engine: Form Schema Map (Deterministic keys)
-    
-    loop For each form input
-        alt Field found in profile.json
-            Engine->>Web: Fill field (human typing simulation)
-        else Field missing
-            Engine->>Jar: Request User Input(question_text)
-            Jar->>User: Spoken prompt: "The form asks: [Question]. What should I say?"
-            User->>Jar: Spoken reply: "[Answer]"
-            Jar->>Engine: Return answer & save to profile.json
-            Engine->>Web: Fill field with spoken answer
-        end
-    end
-
-    Engine->>Web: Upload best matching resume PDF
-    Engine->>Jar: Form filling complete (summary payload)
-    Jar->>User: Spoken Summary: "I filled the application for Software Engineer at Stripe. Attached your Backend resume. Ready to submit?"
-    
-    alt User says "Submit" within 15 seconds
-        User->>Jar: "Submit"
-        Jar->>Engine: click_submit_button()
-        Engine->>Web: Click Submit
-        Web-->>Engine: Confirmation Page
-        Engine->>Jar: Application successfully submitted
-        Jar->>User: "Application submitted. Saved confirmation screenshot to your logs."
-    else User cancels or times out
-        User->>Jar: "Cancel" / "Wait" / (Silence > 15s)
-        Jar->>Engine: abort_submission()
-        Jar->>User: "I left the form filled on your screen. You can review and submit it yourself."
-    end
+```
+[Form Input Label & Metadata]
+         │
+         ▼
+[Confidence Evaluator (Exact & Semantic Similarity)]
+         │
+         ├─ Confidence >= 0.85 ───► Auto-mapped from profile.json
+         │
+         └─ Confidence < 0.85  ───► Alfred halts and asks Yasar by voice
 ```
 
-### 4.1 Spoken Summary Standards
-To keep responses voice-friendly, Alfred never recites bulleted lists or raw JSON. Alfred speaks a maximum of 3 crisp sentences:
-> *"I've filled out your application for Backend Engineer at Acme Corp. I attached your Python Systems resume and answered 3 screening questions from your profile. Say 'submit' to send it, or 'cancel' to review it yourself."*
+### 5.1 Measurable Rules:
+1. **Confidence Scoring:** Every extracted field label is scored between `0.00` and `1.00` against `profile.json` attributes using exact alias tables and semantic similarity.
+2. **Threshold ($\tau = 0.85$):**
+   - **High Confidence ($\ge 0.85$):** Directly mapped from profile. (Example: "Phone Number", "Mobile", "Contact #" $\rightarrow$ `personal.phone`).
+   - **Low Confidence ($< 0.85$):** Field is tagged as *unresolved*. Alfred pauses automation and asks Yasar by voice:
+     > *"The form asks: 'What is your experience with Kubernetes in production?' What should I enter?"*
+     Yasar's spoken reply is captured, used to fill the field, and optionally archived in `custom_qa`.
+3. **Pre-Submission Listing Requirement:**
+   Before asking for confirmation to submit, Alfred **must display and summarize every filled value**:
+   - On screen: A structured console/log table listing every form selector, field label, and populated value.
+   - By voice: A crisp spoken summary highlighting key items (Company, Role, Resume selected, CTC entered, Notice period).
 
 ---
 
-## 5. Site Feasibility & Risk Analysis
+## 6. Site Classification & India Job Market Strategy
 
-Job portals vary widely in complexity, anti-automation protections, and terms of service.
+Websites are explicitly tiered based on feasibility, terms of service risk, and automation stability:
 
-| Job Portal Category | Platform Examples | Feasibility Rating | Typical Flow & Technical Strategy | Anti-Bot & ToS Risks |
-| :--- | :--- | :--- | :--- | :--- |
-| **Direct Modern ATS (Candidate Friendly)** | **Greenhouse, Lever, Ashby, BambooHR** | **EXCELLENT (Primary Target)** | Clean semantic HTML forms (`<input name="email">`), single or 2-page flow, direct file `<input type="file">`, no login required. | Low risk. No forced authentication. Strictly candidate-side form filling. |
-| **Aggregator Quick Apply** | **LinkedIn Easy Apply, Indeed Quick Apply** | **MODERATE** | Requires pre-existing login session. Supported if Yasar logs into LinkedIn once inside the dedicated sandbox profile. Multi-step modal dialogues. | **High ToS Risk:** LinkedIn strictly prohibits scraping and automation in its User Agreement. Automated clicking may trigger account restriction. Must run throttled and transparently. |
-| **Enterprise Legacy Portals** | **Workday, Taleo, SAP SuccessFactors** | **POOR / HIGH FRICTION** | Requires creating a unique username/password for *every single company*. Dynamic nested iframes, custom canvas/shadow-DOM pickers, brittle multi-step wizards. | High failure rate. Anti-bot heuristics (Incapsula/Akamai). High maintenance cost for selectors. |
-| **Custom Corporate Sites** | Google Careers, Apple Jobs, Amazon Jobs | **POOR** | Proprietary OAuth, multi-factor authentication, complex custom frontends. | Not recommended for fully automated filling; better suited for "open page and auto-paste profile data" mode. |
-
-### 5.1 Handling CAPTCHAs & Security Checkpoints
-In strict adherence to Antigravity guidelines and Hard Rule 1:
-- Alfred **never** attempts to bypass, script, or solve CAPTCHAs (Cloudflare Turnstile, reCAPTCHA, hCaptcha).
-- When a challenge is detected on the page:
-  1. Playwright pauses navigation.
-  2. Alfred speaks: *"A security check appeared on the screen. Please solve it in the Chrome window and tell me when you're through."*
-  3. Alfred waits for DOM change indicating the checkpoint cleared before proceeding.
+| Portal Type | Specific Platforms | Operational Mode | Technical Scope & Constraints |
+| :--- | :--- | :--- | :--- |
+| **Direct Candidate Forms** | **Google Forms, Company Career Pages** | **Full Form-Fill & Submit** | High success. Semantic standard HTML inputs. Commonly used by Indian startups and tech agencies. |
+| **Modern Global ATS** | **Greenhouse, Lever, Ashby** | **Full Form-Fill & Submit** | Single or two-page clean flows. Direct `<input type="file">`. No forced account creation. |
+| **Indian Professional Platforms** | **Naukri, Instahyre** | **Read-and-Compare ONLY** | **No form filling. No login automation.** Alfred extracts job requirements, compares with profile, and speaks a match summary. |
+| **Aggregator Networks** | **LinkedIn** | **Read-and-Compare ONLY** | **No form filling. No login automation.** Avoids LinkedIn account ban risks and ToS violations. |
+| **Enterprise HR Portals** | **Workday, Taleo, SuccessFactors** | **Read-and-Compare ONLY** | **No form filling. No login automation.** Avoids brittle multi-step wizards and company-specific account creation. |
 
 ---
 
-## 6. Test Plan & Quality Assurance
+## 7. Recorded User Decisions
 
-### 6.1 Automated Test Suite (Local Fake Application Forms)
-To satisfy Hard Rule 9 (tests never execute real external actions), we will build a local test server (`tests/mock_ats_server.py`) serving static HTML test fixtures:
+The following explicit user preferences govern the automation workflow:
+
+1. **Cover Letter Strategy:**
+   - Alfred **never** submits a generic AI cover letter.
+   - If a cover letter is optional, it is skipped.
+   - If mandatory, Alfred drafts a 3-paragraph letter strictly using facts from `profile.json` and the job description, renders it on screen for Yasar, and asks: *"I drafted a cover letter matching your backend projects. Take a look on screen. Do you approve it?"*
+2. **Salary / CTC Expectations:**
+   - Alfred asks Yasar by voice **every single time** by default: *"They ask for your expected CTC. Should I put 16 Lakhs?"*
+   - Alfred only stores a static default if Yasar explicitly says: *"Use this every time."*
+3. **Resume Selection:**
+   - When multiple resumes exist in `data/resumes/` (e.g. `Backend_Python.pdf`, `FullStack.pdf`), Alfred evaluates keyword relevance, proposes the best match, and asks: *"I propose attaching your Backend Python resume. Okay?"*
+4. **EEO & Demographics Surveys:**
+   - Diversity questions (Gender, Caste/Community, Disability, Veteran) are asked **once per question type** by voice. Yasar's answer (or choice to *"Decline to state"*) is recorded in `demographic_answers` and reused automatically.
+
+---
+
+## 8. Test Plan & Verification Strategy
+
+### 8.1 Local Test Fixtures (CI/CD Automated Tests)
+In accordance with Hard Rule 9, automated tests never interact with real job sites or external networks. A local mock HTTP server serves deterministic test fixtures:
 
 ```
 tests/fixtures/ats/
-├── 01_single_page_greenhouse.html     <-- Standard text, email, file upload, dropdown
-├── 02_multi_step_wizard.html          <-- Step 1 (Contact) -> Step 2 (Experience) -> Step 3 (Review)
-├── 03_dynamic_conditional_form.html   <-- Checking "Sponsorship" exposes visa type input
-├── 04_unknown_questions_form.html     <-- Contains custom questions NOT in profile.json
-└── 05_captcha_simulation.html         <-- Simulates bot challenge checkpoint
+├── 01_google_forms_job_app.html        <-- Google Forms structure (input divs, textareas, radios)
+├── 02_greenhouse_single_page.html      <-- Standard Greenhouse layout (contact, resume file, questions)
+├── 03_lever_application.html           <-- Lever application layout
+├── 04_multi_step_wizard.html           <-- Multi-step stepper with Next/Back buttons
+└── 05_immediate_upload_simulation.html  <-- File input with instant AJAX upload trigger
 ```
 
-#### Key Automated Assertions:
-1. `test_form_fills_contact_information_accurately()`
-2. `test_unknown_question_triggers_voice_prompt_and_pauses()`
-3. `test_submit_button_is_never_clicked_without_confirmation()`
-4. `test_resume_file_is_attached_from_local_folder()`
-5. `test_captcha_detected_yields_spoken_help_alert()`
+### 8.2 Immediate File Upload Warning & Mitigation
+> [!WARNING]
+> **Sites That Upload Files on Selection:**  
+> Some ATS platforms (such as certain Greenhouse and Ashby integrations) trigger an immediate background AJAX file upload the moment a file path is assigned to `<input type="file">`, before the user clicks "Submit".  
+> **Mitigation:** In manual testing and fill-only mode (`--fill-only`), the file attachment step must be clearly indicated, and Alfred must never attach a file unless Yasar has already approved the proposed resume.
 
-### 6.2 Manual Real-World Checklist (Fill-Only Mode)
-Before enabling submission, 10 real job application links will be executed with the flag `--dry-run` (`fill_only=True`), which visually fills the form and disables the final `<button type="submit">`:
+### 8.3 Manual Real-Link Test Definition
+When testing real URLs on the web:
+1. **Curated Targets:** Tests are conducted **only on jobs Yasar genuinely wants to apply for**.
+2. **Fill-Only Mode (`--fill-only`):** Alfred fills out all mapped fields, attaches the approved resume, prints the full verification table on screen, and leaves the page on the final review step.
+3. **Human Submission:** Alfred **does not click the submit button**. Yasar reviews the populated fields on screen and **presses the submit button himself**.
 
-| # | Company / ATS | Portal Type | Test Objective | Expected Behavior |
+---
+
+## 9. Open-Source Browser-Agent Libraries vs. Custom Engine
+
+| Dimension | **Browser-Use** (`browser-use`) | **Stagehand** (`browserbase/stagehand`) | **LaVague** (`lavague`) | **Alfred Custom Playwright Engine** |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | GitLab (Greenhouse) | Greenhouse standard | File upload + custom dropdowns | Complete fill; resume attached; stops at review |
-| 2 | Figma (Greenhouse) | Greenhouse modern | Custom demographic selections | Maps demographics or selects "Decline" |
-| 3 | Stripe (Internal/Custom) | Custom modern ATS | Complex address autocompletion | Fills text fields without triggering errors |
-| 4 | Netflix (Lever) | Lever standard | Single page long-form | Maps all fields cleanly; stops before submit |
-| 5 | Postman (Lever) | Lever custom questions | Open-ended text areas | Fills known answers; asks user for unknown |
-| 6 | Linear (Ashby) | Ashby modern | High-speed React SPA | Waits for dynamic components to mount |
-| 7 | Ramp (Ashby) | Ashby screening | Number inputs (salary, notice) | Formats numeric inputs properly |
-| 8 | Automattic (Workday Demo)| Workday | Account login requirement | Pauses and alerts user that login is required |
-| 9 | Local Tech Startup | Google Forms | Generic form structure | Fills matching text fields safely |
-| 10 | Target Company Job | LinkedIn Easy Apply | Multi-step modal dialog | Steps through slides; halts at final submit |
+| **Language** | Python (Native) | TypeScript first (Python wrapper) | Python (Native) | Python 3.12 (Direct `playwright`) |
+| **Approach** | Autonomous vision + DOM actions | Semantic selectors (`act`, `extract`) | Large Action Model (RAG + Agent) | Local DOM tree filtering + deterministic Playwright typing |
+| **Token Cost** *(Estimated)* | **High (~10k–30k tokens/run)** | **Medium (~3k–8k tokens/run)** | **High (~15k–25k tokens/run)** | **Low (<1.5k tokens/run)** *(Estimated)* |
+| **Determinism** | Low (probabilistic clicking) | Moderate (selector recovery) | Low (experimental) | **High (Deterministic mapping & schema validation)** |
+| **Failure Handling** | Retries autonomously | Retries with heuristics | Retries with LAM | **Halts immediately & alerts Yasar (Honest Detection Rule)** |
+| **Fit for Alfred** | Poor (too heavy, uncontrollable) | Moderate | Poor | **Optimal (Minimal dependencies, full control)** |
 
 ---
 
-## 7. Android Mobile Integration (Share-to-Alfred Flow)
+## 10. Privacy & Data Minimization
 
-The long-term vision in `PROJECT_BRIEF.md` connects Yasar's Android phone to the laptop agent via a FastAPI backend.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Yasar as Yasar (on Android Phone)
-    participant Chrome as Mobile Chrome / LinkedIn App
-    participant AlfredApp as Alfred Android App
-    participant Backend as FastAPI Backend (Cloud/VPS)
-    participant Laptop as Laptop Agent (Windows)
-
-    Yasar->>Chrome: Browsing job posting
-    Yasar->>Chrome: Taps "Share" -> Selects "Alfred"
-    Chrome->>AlfredApp: Sends Intent (ACTION_SEND, text/plain URL)
-    AlfredApp->>AlfredApp: Extract job URL
-    AlfredApp->>Backend: POST /api/v1/jobs/queue {url: "..."}
-    Backend-->>AlfredApp: 200 OK (Queued in SQLite)
-    
-    Note over Backend,Laptop: Secure WebSocket / Outward Tunnel
-    Backend->>Laptop: Push job task: {id: 42, url: "..."}
-    Laptop->>Laptop: Alfred checks if user is at laptop
-    Laptop->>Yasar: Spoken voice alert: "Yasar, I received a job posting for Stripe from your phone. Should I fill it out?"
-```
-
-### 7.1 Android Implementation Details
-- **Android Intent Filter:** Register an `IntentFilter` in the Android manifest for `android.intent.action.SEND` with mime type `text/plain`.
-- **Background Queue:** The FastAPI backend holds a `jobs_queue` table with states: `PENDING`, `PROCESSING`, `AWAITING_CONFIRMATION`, `COMPLETED`, `FAILED`.
-- **Laptop Connectivity:** The laptop agent maintains an outward-only WebSocket connection to the FastAPI backend over a private WireGuard or Cloudflare Tunnel (no open inbound laptop ports).
+To respect Hard Rule 8 and safeguard personal data:
+1. **Cloud Minimization:** Raw HTML, tracking tags, and scripts are stripped locally. Only sanitized field label strings (e.g. `["Full Name", "Expected CTC", "Notice Period"]`) are evaluated by cloud models.
+2. **No PII Sent to Model:** Actual values (Yasar's phone number, address, current salary) are **never sent to the cloud model** for field mapping. The model only receives the question label to map it to a canonical key (e.g. `label: "Contact No"` $\rightarrow$ `key: "phone"`). The Python engine injects the value locally.
+3. **No Credential Logging:** Job URLs, argument hashes, and status codes are recorded in `command_log.jsonl`, but personal answers and resume text are strictly excluded from logs.
 
 ---
 
-## 8. Open-Source Browser-Agent Libraries vs. Custom Engine
+## 11. Open Questions for Yasar
 
-We evaluated the top open-source browser automation frameworks against a custom-tailored engine for Alfred:
+Before writing code for **Phase J1**, please confirm:
 
-| Evaluation Criteria | **Browser-Use** (`browser-use`) | **Stagehand** (`browserbase/stagehand`) | **LaVague** (`lavague`) | **Alfred Custom Engine (Playwright)** |
-| :--- | :--- | :--- | :--- | :--- |
-| **Language & Ecosystem** | Python (Native) | TypeScript first (Python wrapper in beta) | Python (Native) | Python 3.12 (Direct `playwright`) |
-| **Architecture** | Vision + DOM -> LLM generates multi-step browser actions | Semantic selectors (`act`, `observe`, `extract`) | Large Action Model (World Model + Action Engine) | Deterministic DOM Extraction -> LLM Schema Mapping -> Typed Playwright Actions |
-| **Token Cost & Latency** | **Extremely High** (sends full screenshot + DOM tree on every step; 10k–30k tokens per form) | **Medium** (Hybrid accessibility tree trimming) | **High** (Sends screenshots/DOM chunks via RAG) | **Very Low** (<1,500 tokens total per application) |
-| **Reliability & Determinism** | Low (autonomous click hallucinations; may wander off page) | Moderate (good selector recovery, but wrapper latency) | Low (experimental, frequent breaking changes) | **High** (Deterministic field filling, strict schema validation) |
-| **Safety & Confirmation Gate** | Difficult to intercept before final submit button click | Possible via step hooks, but awkward | Hard to intercept atomic actions | **Native** (Hard separation between `fill_form()` and `submit_form()`) |
-| **Local Profile Sandboxing** | Supported via Playwright context | Relies on Browserbase cloud or custom driver | Supported | **Direct Native Support** (`launch_persistent_context`) |
-| **Maintenance & Weight** | Very active, but heavy dependency tree (LangChain, PydanticAI) | Active, but primary focus is TS & Browserbase cloud | Moderate activity; unstable API | Zero extra dependencies beyond `playwright` |
-
-> [!TIP]
-> **Architectural Recommendation: Alfred Custom Playwright Engine**  
-> Form filling is not an open-ended exploration problem; it is a **structured mapping problem**. Using an unconstrained agent like `browser-use` risks costly token bills, slow execution, and unpredictable clicks. A custom engine built directly on Playwright guarantees 100% determinism, minimal token costs, and strict compliance with Alfred's safety rules.
+1. **Phase J1 Output Format:** When Alfred summarizes a job match by voice, would you prefer:
+   - A brief voice answer only (e.g., *"Swiggy Backend Engineer in Bangalore. 80% match, missing Kubernetes."*), OR
+   - A brief voice answer **plus** writing a markdown breakdown to a local file (`data/job_match.md`)?
+2. **Resume Location Preference:** Would you prefer storing resumes in `D:\Projects\Alfred\data\resumes\` (gitignored) or globally in your Windows home folder `C:\Users\acer\.alfred\resumes\`?
+3. **Preferred Starting Adapters in J1:** Should Phase J1 parser support any standard job URL, or should we verify Greenhouse, Lever, and Google Forms first?
 
 ---
 
-## 9. Privacy, Security & Cloud Data Minimization
-
-When sending web page data to cloud models (Gemini/Groq), we must adhere to Hard Rule 8: **minimize data and never leak sensitive personal content**.
-
-### 9.1 Accessibility Tree Trimming (What is sent vs what is pruned)
-Raw web pages typically contain 500KB–2MB of HTML, tracking pixels, navigation headers, and SVGs. Alfred never sends raw HTML to the cloud.
-
-```
-[Raw Web Page (1.5 MB HTML)]
-       │
-       ▼  (Local Playwright DOM Parser)
-[Filtered Accessibility Tree (2 KB JSON)]
-       ├── Form inputs: id, name, label, type, options
-       └── Job text: title, company, requirements snippet
-       │
-       ▼  (Sent to Gemini API)
-[Cloud LLM maps: form_label -> profile_key]
-```
-
-#### Pruning Rules:
-1. **Strip All Scripts & Styles:** Remove `<script>`, `<style>`, `<noscript>`, `<iframe>`, and SVG paths.
-2. **Remove Tracking & Cookie Banners:** Omit elements with classes containing `cookie`, `banner`, `ad`, `header`, `footer`.
-3. **Extract Form Controls Only:** Target only `<input>`, `<textarea>`, `<select>`, and their associated `<label>` text.
-4. **PII Masking:** When resolving field mappings with the LLM, send only the **form field labels** (e.g. *"What profile field maps to 'Phone Number'?"*), **not** Yasar's actual phone number or personal address. The real value is injected **locally** by Python code.
-
----
-
-## 10. Open Questions & Architectural Decisions
-
-Before moving from Design to Implementation, the following design decisions require Yasar's explicit preference:
-
-1. **Cover Letter Strategy:**
-   - *Option A:* Never submit cover letters unless strictly mandatory.
-   - *Option B:* If mandatory, have Alfred generate a tailored 3-paragraph plain text letter based on `profile.json` and the job description, reading a 1-sentence synopsis to Yasar before attaching.
-2. **Salary Expectations Default:**
-   - When an application demands a numeric figure for *"Desired Salary"*, should Alfred use a fixed numeric baseline from `profile.json` (e.g. `1200000`), or ask Yasar by voice every time?
-3. **Resume Selection Strategy:**
-   - If Yasar has multiple resumes in `data/resumes/` (e.g. Backend vs Full Stack vs AI), should Alfred automatically select the best match using keyword overlap, or announce the choice during the spoken summary (e.g. *"I picked your Backend Python resume. Okay?"*)?
-4. **Browser Visibility:**
-   - Do you prefer the Chrome window to pop up in the foreground so you can watch Alfred type, or should it run on a secondary virtual desktop / background window?
-5. **Handling Mandatory Diversity & Demographic Surveys:**
-   - Most US/Global ATS forms have mandatory EEO/Demographic sections (Gender, Race, Disability, Veteran). Should the design enforce selecting *"I decline to self-identify"* across all surveys by default?
-
----
-
-*End of Design Document. Awaiting user feedback and approval before Phase 2 or code authoring.*
+*End of Design Document. Awaiting user feedback before proceeding.*
