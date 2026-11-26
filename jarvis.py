@@ -26,7 +26,9 @@ import speech_recognition as sr
 
 import brain
 import config
+import tools
 import tts
+
 import vad
 import wake
 import wakeword
@@ -42,11 +44,19 @@ _DESTRUCTIVE_ENABLED = False
 # Last 16 messages = 8 user/assistant turns of conversation history.
 HISTORY = deque(maxlen=16)
 
-# Pending destructive action awaiting confirmation.
-# Rules: 10-second window, and the request must have come after a wake phrase.
-PENDING = {"action": None, "expires": 0.0, "wake_heard": False}
-CONFIRM_WORDS = ("confirm", "yes", "do it", "proceed", "go ahead", "affirmative")
+# Pending action awaiting confirmation.
+# Rules: 15-second window, exact tool name, and argument hash.
+PENDING = {
+    "action": None,
+    "tool": None,
+    "arg_hash": None,
+    "description": None,
+    "expires": 0.0,
+    "wake_heard": False,
+}
+CONFIRM_WORDS = ("confirm", "yes", "yeah", "do it", "proceed", "go ahead", "affirmative", "சரி")
 CANCEL_WORDS = ("cancel", "no", "abort", "never mind", "stop", "negative")
+
 
 LOG_MAX_BYTES = 1024 * 1024  # rotate at ~1 MB, keep newest half
 
@@ -588,24 +598,34 @@ def recalibrate(recognizer: sr.Recognizer, source: sr.Microphone) -> None:
           f"energy={recognizer.energy_threshold:.0f}")
 
 
-def _request_confirm(action: str, description: str, wake_heard: bool) -> str:
-    """Arm a destructive action. Refuses unless wake phrase was heard first."""
+def _request_confirm(action: str, description: str, wake_heard: bool,
+                     args: dict | None = None, tool: str | None = None) -> str:
+    """Arm an action. Refuses unless wake phrase was heard first. Bound to tool name & argument hash."""
     if not wake_heard:
         return "I need the wake phrase first for that one — no destructive orders without it."
-    PENDING.update(action=action, expires=time.time() + 10, wake_heard=True)
-    return f"Okay — this will {description}. Say 'confirm' within ten seconds, or 'cancel'."
+    tool_name = tool or action
+    arg_h = tools.hash_args(args or {})
+    PENDING.update(
+        action=action,
+        tool=tool_name,
+        arg_hash=arg_h,
+        description=description,
+        expires=time.time() + config.TOOL_CONFIRM_TIMEOUT,
+        wake_heard=True,
+    )
+    return f"Okay — this will {description}. Say yes within fifteen seconds to confirm, or cancel."
 
 
 def _run_confirmed(action: str) -> str:
-    PENDING.update(action=None, expires=0.0, wake_heard=False)
+    PENDING.update(action=None, tool=None, arg_hash=None, description=None, expires=0.0, wake_heard=False)
     if action == "shutdown":
-        subprocess.Popen("shutdown /s /t 60", shell=True)
+        subprocess.Popen(["shutdown", "/s", "/t", "60"], shell=False)
         return "Initiating shutdown in sixty seconds. Say 'abort shutdown' to cancel."
     if action == "restart":
-        subprocess.Popen("shutdown /r /t 60", shell=True)
+        subprocess.Popen(["shutdown", "/r", "/t", "60"], shell=False)
         return "Initiating restart in sixty seconds."
     if action == "lock":
-        subprocess.Popen("rundll32.exe user32.dll,LockWorkStation", shell=True)
+        subprocess.Popen(["rundll32.exe", "user32.dll,LockWorkStation"], shell=False)
         return "Locking your workstation now."
     return "Nothing to confirm."
 
@@ -618,20 +638,21 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
     p = text.strip().lower()
     LAST_MATCH.update(rule=None, url=None)
 
-    # --- confirmation gate for destructive commands ---
+    # --- confirmation gate for actions requiring confirmation ---
     if PENDING["action"]:
         if time.time() > PENDING["expires"]:
-            PENDING.update(action=None, expires=0.0, wake_heard=False)
+            PENDING.update(action=None, tool=None, arg_hash=None, description=None, expires=0.0, wake_heard=False)
         elif not PENDING["wake_heard"]:
-            PENDING.update(action=None, expires=0.0, wake_heard=False)
+            PENDING.update(action=None, tool=None, arg_hash=None, description=None, expires=0.0, wake_heard=False)
             return "Ignoring that — I didn't hear the wake phrase for the request."
         elif any(w in p for w in CANCEL_WORDS):
-            PENDING.update(action=None, expires=0.0, wake_heard=False)
+            PENDING.update(action=None, tool=None, arg_hash=None, description=None, expires=0.0, wake_heard=False)
             return "Cancelled."
-        elif any(w in p for w in CONFIRM_WORDS):
+        elif p in CONFIRM_WORDS or any(p == w for w in CONFIRM_WORDS):
             return _run_confirmed(PENDING["action"])
         else:
-            return "Pending confirmation — say 'confirm' or 'cancel'."
+            PENDING.update(action=None, tool=None, arg_hash=None, description=None, expires=0.0, wake_heard=False)
+            return "Cancelled."
 
     if not p:
         return "Yeah?"
@@ -647,20 +668,25 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
 
     if re.search(r"open (notepad|calculator|paint|explorer|file explorer|cmd|terminal)", p):
         apps = {
-            "notepad": "notepad", "paint": "mspaint",
-            "explorer": "explorer", "file explorer": "explorer",
-            "cmd": "cmd", "terminal": "wt",
+            "notepad": ["notepad.exe"],
+            "paint": ["mspaint.exe"],
+            "explorer": ["explorer.exe"],
+            "file explorer": ["explorer.exe"],
+            "cmd": ["cmd.exe"],
+            "terminal": ["wt.exe"],
+            "calculator": ["calc.exe"],
         }
         target = next((a for a in apps if a in p), None)
         if target:
             _rule("open_app")
-            exe = apps[target]
+            cmd = apps[target]
             try:
-                subprocess.Popen(f"start {exe}", shell=True)
+                subprocess.Popen(cmd, shell=False)
                 return f"Opening {target.replace('file explorer', 'File Explorer')}."
             except Exception:
                 return f"Couldn't open {target}."
         return None
+
 
     if _OPEN_GOOGLE.match(p):
         _web("open_google", "https://www.google.com")
@@ -727,11 +753,12 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
     if "battery" in p:
         _rule("battery")
         try:
-            out = subprocess.check_output(
-                ["powershell", "-Command",
-                 "(Get-CimInstance Win32_Battery).EstimatedChargeRemaining"],
-                text=True, timeout=5).strip()
-            return f"Battery's at {out} percent."
+            import psutil
+            batt = psutil.sensors_battery()
+            if batt is not None:
+                plug = " and charging" if batt.power_plugged else ""
+                return f"Battery is at {batt.percent} percent{plug}."
+            return "I can't read the battery status on this machine."
         except Exception:
             return "I can't read the battery status on this machine."
 
@@ -750,9 +777,10 @@ def handle_command(text: str, wake_heard: bool = False) -> str | None:
             }[action]
             return _request_confirm(action, desc, wake_heard=wake_heard)
         return (
-            "That one's disabled — I don't power down, "
+            "That is disabled. I do not power down, "
             "restart, or lock this machine on a voice command."
         )
+
 
     if re.search(r"\b(bye|goodbye|good night|see you|farewell)\b", p):
         _rule("exit")

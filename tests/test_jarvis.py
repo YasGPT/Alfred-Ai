@@ -4,7 +4,7 @@ SAFETY: subprocess is mocked everywhere — no real system commands ever run.
 """
 
 import time
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -67,7 +67,21 @@ class TestCommands:
         assert jarvis.handle_command("quantum flux capacitor") is None
 
 
+    def test_battery_mocked(self):
+        mock_batt = MagicMock(percent=88, power_plugged=False)
+        with patch("psutil.sensors_battery", return_value=mock_batt):
+            reply = jarvis.handle_command("what is my battery")
+        assert "88 percent" in reply
+
+    def test_battery_mocked_charging(self):
+        mock_batt = MagicMock(percent=95, power_plugged=True)
+        with patch("psutil.sensors_battery", return_value=mock_batt):
+            reply = jarvis.handle_command("battery status")
+        assert "95 percent and charging" in reply
+
+
 # ---------- destructive commands are DISABLED ----------
+
 
 class TestDestructiveDisabled:
     @pytest.mark.parametrize("phrase", [
@@ -107,8 +121,9 @@ class TestConfirmationGate:
         reply = self._arm(wake_heard=True)
         assert "confirm" in reply.lower()
         assert jarvis.PENDING["action"] == "shutdown"
-        # 10-second window, not 30
-        assert jarvis.PENDING["expires"] - time.time() <= 10.5
+        assert jarvis.PENDING["arg_hash"] is not None
+        # 15-second window per Hard Rule 4
+        assert 14.0 <= jarvis.PENDING["expires"] - time.time() <= 15.5
 
     def test_confirm_within_window_executes_mocked(self):
         self._arm(wake_heard=True)
@@ -117,6 +132,15 @@ class TestConfirmationGate:
         assert "shutdown" in reply.lower()
         popen.assert_called_once()
         assert "shutdown" in popen.call_args[0][0]
+        # Verified shell=False is strictly enforced
+        assert popen.call_args[1].get("shell") is False
+
+    def test_yes_confirms_within_window(self):
+        self._arm(wake_heard=True)
+        with patch.object(jarvis.subprocess, "Popen") as popen:
+            reply = jarvis.handle_command("yes", wake_heard=True)
+        assert "shutdown" in reply.lower()
+        popen.assert_called_once()
 
     def test_expired_confirmation_ignored(self):
         self._arm(wake_heard=True)
@@ -132,14 +156,22 @@ class TestConfirmationGate:
         assert "cancel" in reply.lower()
         assert jarvis.PENDING["action"] is None
 
-    def test_pending_blocks_other_commands(self):
+    def test_stop_clears_pending(self):
+        self._arm(wake_heard=True)
+        reply = jarvis.handle_command("stop", wake_heard=True)
+        assert "cancel" in reply.lower()
+        assert jarvis.PENDING["action"] is None
+
+    def test_anything_else_cancels_pending_per_hard_rule_4(self):
         self._arm(wake_heard=True)
         reply = jarvis.handle_command("what time is it", wake_heard=True)
-        assert "pending" in reply.lower()
+        assert "cancel" in reply.lower()
+        assert jarvis.PENDING["action"] is None
 
     def test_confirm_without_wake_in_session_ignored(self):
         # Even if somehow armed, confirmation requires wake_heard context.
-        jarvis.PENDING.update(action="shutdown", expires=time.time() + 10, wake_heard=False)
+        jarvis.PENDING.update(action="shutdown", expires=time.time() + 15, wake_heard=False)
         reply = jarvis.handle_command("confirm", wake_heard=True)
         assert "wake phrase" in reply.lower()
         assert jarvis.PENDING["action"] is None
+
