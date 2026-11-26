@@ -35,7 +35,7 @@ def test_evaluate_job_match_strong_match():
 
     # Voice summary must be at most 3 short sentences
     summary = eval_result["spoken_summary"]
-    sentences = [s.strip() for s in summary.split(".") if s.strip()]
+    sentences = [s.strip() for s in summary.split(". ") if s.strip()]
     assert len(sentences) <= 3
     assert "Stripe" in summary
     assert "Backend Python Developer" in summary
@@ -63,7 +63,7 @@ def test_evaluate_job_match_with_missing_skills_and_exp_gap():
     assert "Golang" in eval_result["missing_skills"]
 
     summary = eval_result["spoken_summary"]
-    sentences = [s.strip() for s in summary.split(".") if s.strip()]
+    sentences = [s.strip() for s in summary.split(". ") if s.strip()]
     assert len(sentences) <= 3
 
 
