@@ -50,7 +50,30 @@ WARMUP = 0.15       # frames ignored while webrtcvad settles after start
 SUPPORTED_RATES = (8000, 16000, 32000, 48000)
 
 
+def resample_pcm16(data: bytes, in_rate: int, out_rate: int = 16000) -> bytes:
+    """Resample 16-bit mono PCM to out_rate for the webrtcvad classifier."""
+    if in_rate == out_rate or not data:
+        return data
+    try:
+        import audioop
+        resampled, _ = audioop.ratecv(data, 2, 1, in_rate, out_rate, None)
+        return resampled
+    except Exception:
+        pass
+    import array
+    samples = array.array("h", data)
+    num_out = int(len(samples) * out_rate / in_rate)
+    out_samples = array.array("h", [0] * num_out)
+    step = in_rate / out_rate
+    for i in range(num_out):
+        idx = int(i * step)
+        if idx < len(samples):
+            out_samples[i] = samples[idx]
+    return out_samples.tobytes()
+
+
 class Unavailable(RuntimeError):
+
     """No usable VAD engine here; the caller should fall back to energy."""
 
 
@@ -146,7 +169,9 @@ def capture(source, *, timeout: float, phrase_limit: float,
     if rate not in SUPPORTED_RATES or width != 2:
         raise Unavailable(f"webrtcvad needs 16-bit 8/16/32/48 kHz audio, "
                           f"not {rate} Hz / {width} bytes")
-    frame_bytes = rate * FRAME_MS // 1000 * width
+
+    frame_samples = rate * FRAME_MS // 1000
+    expected_bytes = frame_samples * width
 
     is_speech = (make_classifier or classifier)(aggressiveness)
     started = clock()
@@ -157,6 +182,8 @@ def capture(source, *, timeout: float, phrase_limit: float,
 
     with source:
         stream = source.stream
+        # PyAudio MicrophoneStream.read expects sample count; FakeStream takes either
+        read_units = frame_samples if hasattr(source, "format") else expected_bytes
         while True:
             now = clock() - started
             if endpointer.state == "waiting" and now >= timeout:
@@ -165,18 +192,26 @@ def capture(source, *, timeout: float, phrase_limit: float,
                 reason = "phrase_limit"
                 break
 
-            frame = stream.read(frame_bytes, exception_on_overflow=False)
-            if len(frame) < frame_bytes:
+            try:
+                frame = stream.read(read_units, exception_on_overflow=False)
+            except TypeError:
+                frame = stream.read(read_units)
+
+            if len(frame) < expected_bytes:
                 reason = "stream_end"
                 break
+            frame = frame[:expected_bytes]
 
             at = now + FRAME_MS / 1000
+
             # The first frames after opening the stream sometimes read as voice
             # whatever the input is, so the engine is fed them (it needs the
             # history) but its verdict is not believed until the warm-up ends.
             verdict = bool(is_speech(frame, rate))
             voiced = verdict if at > WARMUP else False
             event = endpointer.feed(voiced, at)
+
+
 
             if endpointer.state == "waiting":
                 pre_roll.append(frame)
@@ -231,7 +266,9 @@ def meter(source, *, seconds: float = 10.0, aggressiveness: int = 2,
     if rate not in SUPPORTED_RATES or width != 2:
         raise Unavailable(f"webrtcvad needs 16-bit 8/16/32/48 kHz audio, "
                           f"not {rate} Hz / {width} bytes")
-    frame_bytes = rate * FRAME_MS // 1000 * width
+
+    frame_samples = rate * FRAME_MS // 1000
+    expected_bytes = frame_samples * width
 
     is_speech = (make_classifier or classifier)(aggressiveness)
     started = clock()
@@ -241,17 +278,26 @@ def meter(source, *, seconds: float = 10.0, aggressiveness: int = 2,
 
     with source:
         stream = source.stream
+        read_units = frame_samples if hasattr(source, "format") else expected_bytes
         while True:
             now = clock() - started
             if now >= seconds:
                 break
-            frame = stream.read(frame_bytes, exception_on_overflow=False)
-            if len(frame) < frame_bytes:
+            try:
+                frame = stream.read(read_units, exception_on_overflow=False)
+            except TypeError:
+                frame = stream.read(read_units)
+
+            if len(frame) < expected_bytes:
                 break
+            frame = frame[:expected_bytes]
             at = now + FRAME_MS / 1000
+
             verdict = bool(is_speech(frame, rate))
             if at <= WARMUP:
                 continue
+
+
             frames += 1
             bucket_frames += 1
             if verdict:

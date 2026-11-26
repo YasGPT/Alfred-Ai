@@ -388,10 +388,42 @@ def _mic_label(index: int | None) -> str:
         return "system default"
 
 
-def make_source():
+def make_source(sample_rate: int | None = 16000) -> sr.Microphone:
+    """Open microphone, preferring 16000 Hz for VAD, then 48000, 32000, then default."""
+    rates_to_try = [sample_rate] if sample_rate else []
+    for r in (16000, 48000, 32000):
+        if r not in rates_to_try:
+            rates_to_try.append(r)
+    rates_to_try.append(None)
+
+    for rate in rates_to_try:
+        try:
+            if config.MIC_INDEX is not None:
+                return sr.Microphone(device_index=config.MIC_INDEX, sample_rate=rate)
+            return sr.Microphone(sample_rate=rate)
+        except Exception:
+            continue
     if config.MIC_INDEX is not None:
         return sr.Microphone(device_index=config.MIC_INDEX)
     return sr.Microphone()
+
+
+def check_vad_status(source) -> str:
+    """Return 'VAD ready: <rate> Hz' or the exact reason it is unavailable."""
+    if not config.VAD_ENABLED:
+        return "VAD unavailable: disabled in configuration (VAD_ENABLED=0)"
+    try:
+        vad.classifier(config.VAD_AGGRESSIVENESS)
+    except Exception as exc:
+        return f"VAD unavailable: {exc}"
+
+    rate = getattr(source, "SAMPLE_RATE", 16000)
+    width = getattr(source, "SAMPLE_WIDTH", 2)
+    if width != 2:
+        return f"VAD unavailable: 16-bit audio required, got {width * 8}-bit"
+    if rate not in vad.SUPPORTED_RATES:
+        return f"VAD ready: {rate} Hz (resampled to 16000 Hz for webrtcvad)"
+    return f"VAD ready: {rate} Hz"
 
 
 def _mic_meter_seconds(argv: list[str]) -> float:
@@ -413,10 +445,14 @@ def _mic_meter(seconds: float = 10.0) -> int:
     Quiet room: near 0%. Talk: it rises. This is your noise floor as the
     end-of-phrase detector sees it — no energy threshold, no guessing.
     """
+    source = make_source()
     print(f"Microphone: {_mic_label(config.MIC_INDEX)}")
+    print(check_vad_status(source))
+
     print(f"Measuring {seconds:.0f}s with webrtcvad "
           f"(aggressiveness {config.VAD_AGGRESSIVENESS}): "
           "stay quiet first, then talk.")
+
 
     def show(second: int, voiced: int, frames: int) -> None:
         share = 0.0 if not frames else 100.0 * voiced / frames
@@ -1103,8 +1139,10 @@ def main() -> None:
 
     recognizer = sr.Recognizer()
     apply_listen_settings(recognizer)
-    source = make_source()
+    source = make_source(sample_rate=16000)
     print(f"Microphone: {_mic_label(config.MIC_INDEX)}")
+    print(check_vad_status(source))
+
     print(f"Listening: pause={recognizer.pause_threshold:.2f}s "
           f"phrase_limit={config.PHRASE_TIME_LIMIT:.1f}s "
           f"in_session_limit={config.SESSION_PHRASE_TIME_LIMIT:.1f}s "

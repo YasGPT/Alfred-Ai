@@ -392,7 +392,40 @@ def test_each_vad_listen_logs_speech_length_and_end_reason(monkeypatch, capsys):
 
 # ---------- defaults ----------
 
+def test_make_source_requests_16000_hz(monkeypatch):
+    recorded = []
+
+    class FakeMic:
+        def __init__(self, device_index=None, sample_rate=None):
+            recorded.append((device_index, sample_rate))
+            self.SAMPLE_RATE = sample_rate or 16000
+            self.SAMPLE_WIDTH = 2
+
+    monkeypatch.setattr(jarvis.sr, "Microphone", FakeMic)
+    mic = jarvis.make_source()
+    assert recorded[0][1] == 16000
+    assert mic.SAMPLE_RATE == 16000
+
+
+def test_check_vad_status():
+    class MockSource:
+        SAMPLE_RATE = 16000
+        SAMPLE_WIDTH = 2
+
+    status = jarvis.check_vad_status(MockSource())
+    assert "VAD ready: 16000 Hz" in status
+
+    class Mock44100Source:
+        SAMPLE_RATE = 44100
+        SAMPLE_WIDTH = 2
+
+    status_44k = jarvis.check_vad_status(Mock44100Source())
+    assert "44100" in status_44k
+
+
+
 def test_vad_defaults_are_on_with_a_0_7s_hangover(monkeypatch):
+
     import dotenv
 
     original = dotenv.load_dotenv
