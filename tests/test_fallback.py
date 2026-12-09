@@ -31,6 +31,7 @@ def setup(tmp_path, monkeypatch):
     slept = []
     monkeypatch.setattr(brain, "GEMINI_API_KEY", "test-key")
     monkeypatch.setattr(brain, "GROQ_API_KEY", "")
+    monkeypatch.setattr(brain, "BRAIN_PRIMARY", "auto")
     monkeypatch.setattr(brain, "GEMINI_MODEL", "gemini-a")
     monkeypatch.setattr(brain, "GEMINI_MODELS", "gemini-a,gemini-b")
     monkeypatch.setattr(brain, "GEMINI_RETRY_DELAY", 1.0)

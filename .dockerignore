@@ -1,0 +1,15 @@
+.git
+.env
+.env.*
+mobile/
+tests/
+docs/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+*.db
+*.db-shm
+*.db-wal
+.pytest_cache/
+command_log.jsonl

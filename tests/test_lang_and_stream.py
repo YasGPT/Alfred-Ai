@@ -18,21 +18,23 @@ def reset_lang():
 
 
 class TestLanguageSwitch:
-    def test_speak_tamil_switches_stt_and_voice(self):
+    def test_speak_tamil_switches_stt_and_keeps_ryan_voice(self):
         with patch.object(tts, "set_voice") as sv:
             reply = jarvis._maybe_language_switch("speak tamil")
         assert reply and "tamil" in reply.lower()
         assert jarvis.LANG["stt"] == "ta-IN"
-        assert jarvis.LANG["tts"] == "ta-IN-ValluvarNeural"
-        sv.assert_called_once_with("ta-IN-ValluvarNeural")
+        assert jarvis.LANG["tts"] == "en-GB-RyanNeural"
+        sv.assert_called_once_with("en-GB-RyanNeural")
 
-    def test_speak_english_restores(self):
-        jarvis._maybe_language_switch("speak tamil")
+    def test_speak_english_restores_across_natural_phrasings(self):
+        jarvis._maybe_language_switch("switch to tamil")
+        assert jarvis.LANG["stt"] == "ta-IN"
         with patch.object(tts, "set_voice") as sv:
-            reply = jarvis._maybe_language_switch("speak english")
+            reply = jarvis._maybe_language_switch("change the language into english")
         assert reply and "english" in reply.lower()
         assert jarvis.LANG["stt"] == "en-US"
-        sv.assert_called_once()
+        assert jarvis.LANG["tts"] == "en-GB-RyanNeural"
+        sv.assert_called_once_with("en-GB-RyanNeural")
 
     def test_unrelated_text_ignored(self):
         assert jarvis._maybe_language_switch("what is the weather") is None

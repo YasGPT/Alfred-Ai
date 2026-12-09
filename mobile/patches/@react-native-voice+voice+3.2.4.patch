@@ -77,3 +77,435 @@ index 8fce879..b65df8f 100644
 +    implementation "com.facebook.react:react-native:+"
 +    implementation 'androidx.annotation:annotation:1.9.1'
  }
+diff --git a/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/results.bin b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/results.bin
+new file mode 100644
+index 0000000..7ed749e
+--- /dev/null
++++ b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/results.bin
+@@ -0,0 +1 @@
++o/bundleLibRuntimeToDirDebug
+diff --git a/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule$1.dex b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule$1.dex
+new file mode 100644
+index 0000000..b135ebc
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule$1.dex differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule$2.dex b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule$2.dex
+new file mode 100644
+index 0000000..fd121a2
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule$2.dex differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule$3.dex b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule$3.dex
+new file mode 100644
+index 0000000..05e3314
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule$3.dex differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule$4.dex b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule$4.dex
+new file mode 100644
+index 0000000..f62aa18
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule$4.dex differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule$5.dex b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule$5.dex
+new file mode 100644
+index 0000000..d0c5110
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule$5.dex differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule$6.dex b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule$6.dex
+new file mode 100644
+index 0000000..647a10d
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule$6.dex differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule.dex b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule.dex
+new file mode 100644
+index 0000000..5f5f567
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoiceModule.dex differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoicePackage.dex b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoicePackage.dex
+new file mode 100644
+index 0000000..1e4af70
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/bundleLibRuntimeToDirDebug_dex/com/wenkesj/voice/VoicePackage.dex differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/desugar_graph.bin b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/desugar_graph.bin
+new file mode 100644
+index 0000000..5b99ad5
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/.transforms/0a84b1015a7bb0c747fc4c8bca2c6ee7/transformed/bundleLibRuntimeToDirDebug/desugar_graph.bin differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/aapt_friendly_merged_manifests/debug/processDebugManifest/aapt/AndroidManifest.xml b/node_modules/@react-native-voice/voice/android/build/intermediates/aapt_friendly_merged_manifests/debug/processDebugManifest/aapt/AndroidManifest.xml
+new file mode 100644
+index 0000000..9f6fc44
+--- /dev/null
++++ b/node_modules/@react-native-voice/voice/android/build/intermediates/aapt_friendly_merged_manifests/debug/processDebugManifest/aapt/AndroidManifest.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<manifest xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:tools="http://schemas.android.com/tools"
++    package="com.wenkesj.voice" >
++
++    <uses-sdk
++        android:minSdkVersion="24"
++        tools:overrideLibrary="com.facebook.react" />
++
++    <uses-permission android:name="android.permission.RECORD_AUDIO" />
++    <uses-permission android:name="android.permission.INTERNET" />
++
++</manifest>
+\ No newline at end of file
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/aapt_friendly_merged_manifests/debug/processDebugManifest/aapt/output-metadata.json b/node_modules/@react-native-voice/voice/android/build/intermediates/aapt_friendly_merged_manifests/debug/processDebugManifest/aapt/output-metadata.json
+new file mode 100644
+index 0000000..635eb61
+--- /dev/null
++++ b/node_modules/@react-native-voice/voice/android/build/intermediates/aapt_friendly_merged_manifests/debug/processDebugManifest/aapt/output-metadata.json
+@@ -0,0 +1,18 @@
++{
++  "version": 3,
++  "artifactType": {
++    "type": "AAPT_FRIENDLY_MERGED_MANIFESTS",
++    "kind": "Directory"
++  },
++  "applicationId": "com.wenkesj.voice",
++  "variantName": "debug",
++  "elements": [
++    {
++      "type": "SINGLE",
++      "filters": [],
++      "attributes": [],
++      "outputFile": "AndroidManifest.xml"
++    }
++  ],
++  "elementType": "File"
++}
+\ No newline at end of file
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/aar_main_jar/debug/syncDebugLibJars/classes.jar b/node_modules/@react-native-voice/voice/android/build/intermediates/aar_main_jar/debug/syncDebugLibJars/classes.jar
+new file mode 100644
+index 0000000..01fd403
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/aar_main_jar/debug/syncDebugLibJars/classes.jar differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/aar_metadata/debug/writeDebugAarMetadata/aar-metadata.properties b/node_modules/@react-native-voice/voice/android/build/intermediates/aar_metadata/debug/writeDebugAarMetadata/aar-metadata.properties
+new file mode 100644
+index 0000000..b4c821b
+--- /dev/null
++++ b/node_modules/@react-native-voice/voice/android/build/intermediates/aar_metadata/debug/writeDebugAarMetadata/aar-metadata.properties
+@@ -0,0 +1,7 @@
++aarFormatVersion=1.0
++aarMetadataVersion=1.0
++minCompileSdk=37
++minCompileMinorSdk=0
++minCompileSdkExtension=0
++minAndroidGradlePluginVersion=1.0.0
++coreLibraryDesugaringEnabled=false
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/android_res_source_set_path_map/debug/mapDebugSourceSetPaths/file-map.txt b/node_modules/@react-native-voice/voice/android/build/intermediates/android_res_source_set_path_map/debug/mapDebugSourceSetPaths/file-map.txt
+new file mode 100644
+index 0000000..2fae8b2
+--- /dev/null
++++ b/node_modules/@react-native-voice/voice/android/build/intermediates/android_res_source_set_path_map/debug/mapDebugSourceSetPaths/file-map.txt
+@@ -0,0 +1,9 @@
++com.wenkesj.voice.react-native-voice_voice-pngs-0 D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\build\generated\res\pngs\debug
++com.wenkesj.voice.react-native-voice_voice-updated_navigation_xml-1 D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\build\generated\updated_navigation_xml\debug
++com.wenkesj.voice.react-native-voice_voice-mergeDebugResources-2 D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\build\intermediates\incremental\debug\mergeDebugResources\merged.dir
++com.wenkesj.voice.react-native-voice_voice-mergeDebugResources-3 D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\build\intermediates\incremental\debug\mergeDebugResources\stripped.dir
++com.wenkesj.voice.react-native-voice_voice-debug-4 D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\build\intermediates\merged_res\debug\mergeDebugResources
++com.wenkesj.voice.react-native-voice_voice-debug-5 D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\build\intermediates\packaged_res\debug\packageDebugResources
++com.wenkesj.voice.react-native-voice_voice-debug-6 D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\debug\res
++com.wenkesj.voice.react-native-voice_voice-main-7 D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\res
++gradleHome-0 C:\Users\acer\.gradle
+\ No newline at end of file
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/annotation_processor_list/debug/javaPreCompileDebug/annotationProcessors.json b/node_modules/@react-native-voice/voice/android/build/intermediates/annotation_processor_list/debug/javaPreCompileDebug/annotationProcessors.json
+new file mode 100644
+index 0000000..9e26dfe
+--- /dev/null
++++ b/node_modules/@react-native-voice/voice/android/build/intermediates/annotation_processor_list/debug/javaPreCompileDebug/annotationProcessors.json
+@@ -0,0 +1 @@
++{}
+\ No newline at end of file
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/annotations_typedef_file/debug/extractDebugAnnotations/typedefs.txt b/node_modules/@react-native-voice/voice/android/build/intermediates/annotations_typedef_file/debug/extractDebugAnnotations/typedefs.txt
+new file mode 100644
+index 0000000..e69de29
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/compile_library_classes_jar/debug/bundleLibCompileToJarDebug/classes.jar b/node_modules/@react-native-voice/voice/android/build/intermediates/compile_library_classes_jar/debug/bundleLibCompileToJarDebug/classes.jar
+new file mode 100644
+index 0000000..684416d
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/compile_library_classes_jar/debug/bundleLibCompileToJarDebug/classes.jar differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/compile_r_class_jar/debug/generateDebugRFile/R.jar b/node_modules/@react-native-voice/voice/android/build/intermediates/compile_r_class_jar/debug/generateDebugRFile/R.jar
+new file mode 100644
+index 0000000..9bf9a98
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/compile_r_class_jar/debug/generateDebugRFile/R.jar differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/compile_symbol_list/debug/generateDebugRFile/R.txt b/node_modules/@react-native-voice/voice/android/build/intermediates/compile_symbol_list/debug/generateDebugRFile/R.txt
+new file mode 100644
+index 0000000..e69de29
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/incremental/debug-mergeJavaRes/merge-state b/node_modules/@react-native-voice/voice/android/build/intermediates/incremental/debug-mergeJavaRes/merge-state
+new file mode 100644
+index 0000000..1c983fc
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/incremental/debug-mergeJavaRes/merge-state differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/incremental/debug/packageDebugResources/compile-file-map.properties b/node_modules/@react-native-voice/voice/android/build/intermediates/incremental/debug/packageDebugResources/compile-file-map.properties
+new file mode 100644
+index 0000000..4333fb7
+--- /dev/null
++++ b/node_modules/@react-native-voice/voice/android/build/intermediates/incremental/debug/packageDebugResources/compile-file-map.properties
+@@ -0,0 +1 @@
++#Thu Nov 26 15:26:50 IST 2026
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/incremental/debug/packageDebugResources/merger.xml b/node_modules/@react-native-voice/voice/android/build/intermediates/incremental/debug/packageDebugResources/merger.xml
+new file mode 100644
+index 0000000..766913b
+--- /dev/null
++++ b/node_modules/@react-native-voice/voice/android/build/intermediates/incremental/debug/packageDebugResources/merger.xml
+@@ -0,0 +1,2 @@
++<?xml version="1.0" encoding="utf-8"?>
++<merger version="3"><dataSet aapt-namespace="http://schemas.android.com/apk/res-auto" config="main$Generated" generated="true" ignore_pattern="!.svn:!.git:!.ds_store:!*.scc:.*:&lt;dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~"><source path="D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\res"/></dataSet><dataSet aapt-namespace="http://schemas.android.com/apk/res-auto" config="main" generated-set="main$Generated" ignore_pattern="!.svn:!.git:!.ds_store:!*.scc:.*:&lt;dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:!&lt;dir>navigation"><source path="D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\res"/></dataSet><dataSet aapt-namespace="http://schemas.android.com/apk/res-auto" config="debug$Generated" generated="true" ignore_pattern="!.svn:!.git:!.ds_store:!*.scc:.*:&lt;dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~"><source path="D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\debug\res"/></dataSet><dataSet aapt-namespace="http://schemas.android.com/apk/res-auto" config="debug" generated-set="debug$Generated" ignore_pattern="!.svn:!.git:!.ds_store:!*.scc:.*:&lt;dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:!&lt;dir>navigation"><source path="D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\debug\res"/></dataSet><dataSet aapt-namespace="http://schemas.android.com/apk/res-auto" config="generated$Generated" generated="true" ignore_pattern="!.svn:!.git:!.ds_store:!*.scc:.*:&lt;dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~"/><dataSet aapt-namespace="http://schemas.android.com/apk/res-auto" config="generated" generated-set="generated$Generated" ignore_pattern="!.svn:!.git:!.ds_store:!*.scc:.*:&lt;dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:!&lt;dir>navigation"/><mergedItems/></merger>
+\ No newline at end of file
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/incremental/mergeDebugAssets/merger.xml b/node_modules/@react-native-voice/voice/android/build/intermediates/incremental/mergeDebugAssets/merger.xml
+new file mode 100644
+index 0000000..193dc16
+--- /dev/null
++++ b/node_modules/@react-native-voice/voice/android/build/intermediates/incremental/mergeDebugAssets/merger.xml
+@@ -0,0 +1,2 @@
++<?xml version="1.0" encoding="utf-8"?>
++<merger version="3"><dataSet config="main" ignore_pattern="!.svn:!.git:!.ds_store:!*.scc:.*:&lt;dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~"><source path="D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\assets"/></dataSet><dataSet config="debug" ignore_pattern="!.svn:!.git:!.ds_store:!*.scc:.*:&lt;dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~"><source path="D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\debug\assets"/></dataSet></merger>
+\ No newline at end of file
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/incremental/mergeDebugJniLibFolders/merger.xml b/node_modules/@react-native-voice/voice/android/build/intermediates/incremental/mergeDebugJniLibFolders/merger.xml
+new file mode 100644
+index 0000000..3484fcc
+--- /dev/null
++++ b/node_modules/@react-native-voice/voice/android/build/intermediates/incremental/mergeDebugJniLibFolders/merger.xml
+@@ -0,0 +1,2 @@
++<?xml version="1.0" encoding="utf-8"?>
++<merger version="3"><dataSet config="main" ignore_pattern="!.svn:!.git:!.ds_store:!*.scc:.*:&lt;dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~"><source path="D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\jniLibs"/></dataSet><dataSet config="debug" ignore_pattern="!.svn:!.git:!.ds_store:!*.scc:.*:&lt;dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~"><source path="D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\debug\jniLibs"/></dataSet></merger>
+\ No newline at end of file
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule$1.class b/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule$1.class
+new file mode 100644
+index 0000000..88630bb
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule$1.class differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule$2.class b/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule$2.class
+new file mode 100644
+index 0000000..238784c
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule$2.class differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule$3.class b/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule$3.class
+new file mode 100644
+index 0000000..0fad4f5
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule$3.class differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule$4.class b/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule$4.class
+new file mode 100644
+index 0000000..a373f66
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule$4.class differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule$5.class b/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule$5.class
+new file mode 100644
+index 0000000..dfd2be6
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule$5.class differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule$6.class b/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule$6.class
+new file mode 100644
+index 0000000..e1d54bd
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule$6.class differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule.class b/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule.class
+new file mode 100644
+index 0000000..9a58aed
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoiceModule.class differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoicePackage.class b/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoicePackage.class
+new file mode 100644
+index 0000000..649224c
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/com/wenkesj/voice/VoicePackage.class differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/local_only_symbol_list/debug/parseDebugLocalResources/R-def.txt b/node_modules/@react-native-voice/voice/android/build/intermediates/local_only_symbol_list/debug/parseDebugLocalResources/R-def.txt
+new file mode 100644
+index 0000000..78ac5b8
+--- /dev/null
++++ b/node_modules/@react-native-voice/voice/android/build/intermediates/local_only_symbol_list/debug/parseDebugLocalResources/R-def.txt
+@@ -0,0 +1,2 @@
++R_DEF: Internal format may change without notice
++local
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/manifest_merge_blame_file/debug/processDebugManifest/manifest-merger-blame-debug-report.txt b/node_modules/@react-native-voice/voice/android/build/intermediates/manifest_merge_blame_file/debug/processDebugManifest/manifest-merger-blame-debug-report.txt
+new file mode 100644
+index 0000000..99c6b60
+--- /dev/null
++++ b/node_modules/@react-native-voice/voice/android/build/intermediates/manifest_merge_blame_file/debug/processDebugManifest/manifest-merger-blame-debug-report.txt
+@@ -0,0 +1,20 @@
++1<?xml version="1.0" encoding="utf-8"?>
++2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
++3    xmlns:tools="http://schemas.android.com/tools"
++4    package="com.wenkesj.voice" >
++5
++6    <uses-sdk
++6-->D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml:5:5-60
++7        android:minSdkVersion="24"
++7-->INJECTED
++8        tools:overrideLibrary="com.facebook.react" />
++8-->D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml:5:15-57
++9
++10    <uses-permission android:name="android.permission.RECORD_AUDIO" />
++10-->D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml:6:5-71
++10-->D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml:6:22-68
++11    <uses-permission android:name="android.permission.INTERNET" />
++11-->D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml:7:5-67
++11-->D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml:7:22-64
++12
++13</manifest>
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/merged_java_res/debug/mergeDebugJavaResource/feature-react-native-voice_voice.jar b/node_modules/@react-native-voice/voice/android/build/intermediates/merged_java_res/debug/mergeDebugJavaResource/feature-react-native-voice_voice.jar
+new file mode 100644
+index 0000000..15cb0ec
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/merged_java_res/debug/mergeDebugJavaResource/feature-react-native-voice_voice.jar differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/merged_manifest/debug/processDebugManifest/AndroidManifest.xml b/node_modules/@react-native-voice/voice/android/build/intermediates/merged_manifest/debug/processDebugManifest/AndroidManifest.xml
+new file mode 100644
+index 0000000..9f6fc44
+--- /dev/null
++++ b/node_modules/@react-native-voice/voice/android/build/intermediates/merged_manifest/debug/processDebugManifest/AndroidManifest.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<manifest xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:tools="http://schemas.android.com/tools"
++    package="com.wenkesj.voice" >
++
++    <uses-sdk
++        android:minSdkVersion="24"
++        tools:overrideLibrary="com.facebook.react" />
++
++    <uses-permission android:name="android.permission.RECORD_AUDIO" />
++    <uses-permission android:name="android.permission.INTERNET" />
++
++</manifest>
+\ No newline at end of file
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/navigation_json/debug/extractDeepLinksDebug/navigation.json b/node_modules/@react-native-voice/voice/android/build/intermediates/navigation_json/debug/extractDeepLinksDebug/navigation.json
+new file mode 100644
+index 0000000..0637a08
+--- /dev/null
++++ b/node_modules/@react-native-voice/voice/android/build/intermediates/navigation_json/debug/extractDeepLinksDebug/navigation.json
+@@ -0,0 +1 @@
++[]
+\ No newline at end of file
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/nested_resources_validation_report/debug/generateDebugResources/nestedResourcesValidationReport.txt b/node_modules/@react-native-voice/voice/android/build/intermediates/nested_resources_validation_report/debug/generateDebugResources/nestedResourcesValidationReport.txt
+new file mode 100644
+index 0000000..08f4ebe
+--- /dev/null
++++ b/node_modules/@react-native-voice/voice/android/build/intermediates/nested_resources_validation_report/debug/generateDebugResources/nestedResourcesValidationReport.txt
+@@ -0,0 +1 @@
++0 Warning/Error
+\ No newline at end of file
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule$1.class b/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule$1.class
+new file mode 100644
+index 0000000..88630bb
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule$1.class differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule$2.class b/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule$2.class
+new file mode 100644
+index 0000000..238784c
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule$2.class differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule$3.class b/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule$3.class
+new file mode 100644
+index 0000000..0fad4f5
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule$3.class differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule$4.class b/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule$4.class
+new file mode 100644
+index 0000000..a373f66
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule$4.class differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule$5.class b/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule$5.class
+new file mode 100644
+index 0000000..dfd2be6
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule$5.class differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule$6.class b/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule$6.class
+new file mode 100644
+index 0000000..e1d54bd
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule$6.class differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule.class b/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule.class
+new file mode 100644
+index 0000000..9a58aed
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoiceModule.class differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoicePackage.class b/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoicePackage.class
+new file mode 100644
+index 0000000..649224c
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug/com/wenkesj/voice/VoicePackage.class differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/intermediates/symbol_list_with_package_name/debug/generateDebugRFile/package-aware-r.txt b/node_modules/@react-native-voice/voice/android/build/intermediates/symbol_list_with_package_name/debug/generateDebugRFile/package-aware-r.txt
+new file mode 100644
+index 0000000..739957e
+--- /dev/null
++++ b/node_modules/@react-native-voice/voice/android/build/intermediates/symbol_list_with_package_name/debug/generateDebugRFile/package-aware-r.txt
+@@ -0,0 +1 @@
++com.wenkesj.voice
+diff --git a/node_modules/@react-native-voice/voice/android/build/outputs/aar/react-native-voice_voice-debug.aar b/node_modules/@react-native-voice/voice/android/build/outputs/aar/react-native-voice_voice-debug.aar
+new file mode 100644
+index 0000000..95586f3
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/outputs/aar/react-native-voice_voice-debug.aar differ
+diff --git a/node_modules/@react-native-voice/voice/android/build/outputs/logs/manifest-merger-debug-report.txt b/node_modules/@react-native-voice/voice/android/build/outputs/logs/manifest-merger-debug-report.txt
+new file mode 100644
+index 0000000..0ce38be
+--- /dev/null
++++ b/node_modules/@react-native-voice/voice/android/build/outputs/logs/manifest-merger-debug-report.txt
+@@ -0,0 +1,29 @@
++-- Merging decision tree log ---
++manifest
++ADDED from D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml:1:1-8:12
++INJECTED from D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml:1:1-8:12
++	package
++		ADDED from D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml:2:5-32
++		INJECTED from D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml
++	xmlns:tools
++		ADDED from D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml:3:5-51
++	xmlns:android
++		ADDED from D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml:1:11-69
++uses-sdk
++ADDED from D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml:5:5-60
++INJECTED from D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml:5:5-60
++INJECTED from D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml:5:5-60
++	tools:overrideLibrary
++		ADDED from D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml:5:15-57
++	android:targetSdkVersion
++		INJECTED from D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml
++	android:minSdkVersion
++		INJECTED from D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml
++uses-permission#android.permission.RECORD_AUDIO
++ADDED from D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml:6:5-71
++	android:name
++		ADDED from D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml:6:22-68
++uses-permission#android.permission.INTERNET
++ADDED from D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml:7:5-67
++	android:name
++		ADDED from D:\Projects\Alfred\mobile\node_modules\@react-native-voice\voice\android\src\main\AndroidManifest.xml:7:22-64
+diff --git a/node_modules/@react-native-voice/voice/android/build/tmp/compileDebugJavaWithJavac/previous-compilation-data.bin b/node_modules/@react-native-voice/voice/android/build/tmp/compileDebugJavaWithJavac/previous-compilation-data.bin
+new file mode 100644
+index 0000000..42405e6
+Binary files /dev/null and b/node_modules/@react-native-voice/voice/android/build/tmp/compileDebugJavaWithJavac/previous-compilation-data.bin differ
+diff --git a/node_modules/@react-native-voice/voice/android/src/main/java/com/wenkesj/voice/VoiceModule.java b/node_modules/@react-native-voice/voice/android/src/main/java/com/wenkesj/voice/VoiceModule.java
+index f22833e..e0e1dda 100644
+--- a/node_modules/@react-native-voice/voice/android/src/main/java/com/wenkesj/voice/VoiceModule.java
++++ b/node_modules/@react-native-voice/voice/android/src/main/java/com/wenkesj/voice/VoiceModule.java
+@@ -271,6 +271,16 @@ public class VoiceModule extends ReactContextBaseJavaModule implements Recogniti
+     callback.invoke(isRecognizing);
+   }
+ 
++  @ReactMethod
++  public void addListener(String eventName) {
++    // Required by React Native NativeEventEmitter in New Architecture
++  }
++
++  @ReactMethod
++  public void removeListeners(Integer count) {
++    // Required by React Native NativeEventEmitter in New Architecture
++  }
++
+   private void sendEvent(String eventName, @Nullable WritableMap params) {
+     this.reactContext
+       .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
+diff --git a/node_modules/@react-native-voice/voice/dist/index.js b/node_modules/@react-native-voice/voice/dist/index.js
+index a10af13..b1107b8 100644
+--- a/node_modules/@react-native-voice/voice/dist/index.js
++++ b/node_modules/@react-native-voice/voice/dist/index.js
+@@ -5,9 +5,9 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
+ Object.defineProperty(exports, "__esModule", { value: true });
+ const react_native_1 = require("react-native");
+ const invariant_1 = __importDefault(require("invariant"));
+-const Voice = react_native_1.NativeModules.Voice;
++const Voice = react_native_1.NativeModules.Voice || react_native_1.NativeModules.RCTVoice;
+ // NativeEventEmitter is only availabe on React Native platforms, so this conditional is used to avoid import conflicts in the browser/server
+-const voiceEmitter = react_native_1.Platform.OS !== 'web' ? new react_native_1.NativeEventEmitter(Voice) : null;
++const voiceEmitter = react_native_1.Platform.OS !== 'web' && Voice ? new react_native_1.NativeEventEmitter(Voice) : null;
+ class RCTVoice {
+     constructor() {
+         this._loaded = false;
+@@ -23,6 +23,7 @@ class RCTVoice {
+         };
+     }
+     removeAllListeners() {
++        if (!Voice) return;
+         Voice.onSpeechStart = undefined;
+         Voice.onSpeechRecognized = undefined;
+         Voice.onSpeechEnd = undefined;
+diff --git a/node_modules/@react-native-voice/voice/src/index.ts b/node_modules/@react-native-voice/voice/src/index.ts
+index 8b51121..c055e7f 100644
+--- a/node_modules/@react-native-voice/voice/src/index.ts
++++ b/node_modules/@react-native-voice/voice/src/index.ts
+@@ -11,11 +11,11 @@ import {
+   SpeechVolumeChangeEvent,
+ } from './VoiceModuleTypes';
+ 
+-const Voice = NativeModules.Voice as VoiceModule;
++const Voice = (NativeModules.Voice || NativeModules.RCTVoice) as VoiceModule;
+ 
+ // NativeEventEmitter is only availabe on React Native platforms, so this conditional is used to avoid import conflicts in the browser/server
+ const voiceEmitter =
+-  Platform.OS !== 'web' ? new NativeEventEmitter(Voice) : null;
++  Platform.OS !== 'web' && Voice ? new NativeEventEmitter(Voice) : null;
+ type SpeechEvent = keyof SpeechEvents;
+ 
+ class RCTVoice {

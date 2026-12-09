@@ -39,6 +39,7 @@ def _chunk(parts):
 @pytest.fixture(autouse=True)
 def setup_acceptance_env(tmp_path, monkeypatch):
     monkeypatch.setattr(brain, "GEMINI_API_KEY", "fake-key")
+    monkeypatch.setattr(brain, "BRAIN_PRIMARY", "auto")
     monkeypatch.setattr(config, "TOOLS_ENABLED", True)
     monkeypatch.setattr(config, "CONTROL_MODE", "readonly")
     # Set allowed roots to include tmp_path and standard locations

@@ -27,6 +27,32 @@ CURRENT_RATE = RATE
 CURRENT_PITCH = PITCH
 
 _engine = None
+_STOP_EVENT = threading.Event()
+
+
+def stop_speaking() -> None:
+    """Immediately stop active playback and cancel queued sentence clips."""
+    _STOP_EVENT.set()
+    try:
+        import pygame
+        if pygame.mixer.get_init():
+            pygame.mixer.music.stop()
+            pygame.mixer.music.unload()
+    except Exception:
+        pass
+    try:
+        if _engine is not None:
+            _engine.stop()
+    except Exception:
+        pass
+
+
+def clear_stop() -> None:
+    _STOP_EVENT.clear()
+
+
+def is_stopped() -> bool:
+    return _STOP_EVENT.is_set()
 
 
 def set_voice(voice: str, rate: str = RATE, pitch: str = PITCH) -> None:
@@ -70,6 +96,18 @@ def _discard(path: str | None) -> None:
         pass
 
 
+def _tts_temp_dir() -> str | None:
+    try:
+        import config
+        if getattr(config, "DATA_DIR", None):
+            d = os.path.join(config.DATA_DIR, "tts_tmp")
+            os.makedirs(d, exist_ok=True)
+            return d
+    except Exception:
+        pass
+    return None
+
+
 def _synthesize_edge(text: str) -> str | None:
     """Render text to an mp3 with edge-tts. Returns the path, or None on failure.
 
@@ -77,7 +115,7 @@ def _synthesize_edge(text: str) -> str | None:
     """
     import edge_tts
 
-    fd, path = tempfile.mkstemp(suffix=".mp3")
+    fd, path = tempfile.mkstemp(suffix=".mp3", dir=_tts_temp_dir())
     os.close(fd)
     try:
         communicate = edge_tts.Communicate(
@@ -105,7 +143,10 @@ def _play_file(path: str) -> None:
         pygame.mixer.music.play()
         try:
             while pygame.mixer.music.get_busy():
-                pygame.time.wait(100)
+                if _STOP_EVENT.is_set():
+                    pygame.mixer.music.stop()
+                    break
+                pygame.time.wait(25)
             pygame.mixer.music.unload()
         except Exception:
             pass
@@ -151,7 +192,13 @@ def prefetch(text: str) -> Clip:
 
 def play_clip(clip: Clip) -> str:
     """Play a prefetched clip (waiting for its audio if still rendering)."""
+    if _STOP_EVENT.is_set():
+        return "stopped"
     clip.ready()
+    if _STOP_EVENT.is_set():
+        if clip.path:
+            _discard(clip.path)
+        return "stopped"
     print(f"{ASSISTANT_NAME} [{CURRENT_VOICE}]: {clip.text}")
     if clip.engine == "edge-tts" and clip.path:
         _play_file(clip.path)
@@ -165,6 +212,7 @@ def play_clip(clip: Clip) -> str:
 
 def speak(text: str) -> str:
     """Speak text aloud. Returns the engine used ('edge-tts' or 'sapi')."""
+    clear_stop()
     return play_clip(prefetch(text))
 
 

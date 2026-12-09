@@ -1,6 +1,9 @@
-# Local Alfred backend — install from repo root:
+# Alfred backend dependencies (local and cloud Linux containers)
+# Install from repo root:
 #   pip install -r backend/requirements.txt
 fastapi>=0.115
 uvicorn>=0.30
 python-dotenv>=1.0
 requests>=2.31
+edge-tts>=7.0
+psutil>=5.9

@@ -35,6 +35,8 @@ decision. Swapping engines later means providing the same one-method contract
 
 from __future__ import annotations
 
+import array
+import math
 import time
 from collections import deque
 from typing import Callable, NamedTuple
@@ -153,16 +155,32 @@ class Endpointer:
         return None
 
 
+def _frame_rms(frame: bytes) -> float:
+    """Compute RMS amplitude of a 16-bit signed mono PCM frame."""
+    if not frame:
+        return 0.0
+    usable = len(frame) - (len(frame) % 2)
+    if usable <= 0:
+        return 0.0
+    samples = array.array("h", frame[:usable])
+    if not samples:
+        return 0.0
+    return math.sqrt(sum(s * s for s in samples) / len(samples))
+
+
 def capture(source, *, timeout: float, phrase_limit: float,
             hangover: float = 0.7, aggressiveness: int = 2,
+            min_rms: float = 0.0, extend_min_run: int = MIN_RUN,
             clock: Callable[[], float] = time.monotonic,
             make_classifier: Callable[[int], Callable[[bytes, int], bool]] | None = None,
+            should_stop: Callable[[], bool] | None = None,
             ) -> Capture:
     """Record one phrase, ending `hangover` seconds after speech stops.
 
-    Reads the microphone stream directly so that webrtcvad, not an energy
-    threshold, decides where speech ends. Raises sr.WaitTimeoutError when no
-    voice arrives within `timeout`, and Unavailable if the engine can't run.
+    Reads the microphone stream directly so that webrtcvad (optionally gated by
+    `min_rms` so steady room/fan hiss doesn't hold the mic open forever) decides
+    where speech ends. Raises sr.WaitTimeoutError when no voice arrives within
+    `timeout`, and Unavailable if the engine can't run.
     """
     rate = int(getattr(source, "SAMPLE_RATE", 16000))
     width = int(getattr(source, "SAMPLE_WIDTH", 2))
@@ -175,7 +193,7 @@ def capture(source, *, timeout: float, phrase_limit: float,
 
     is_speech = (make_classifier or classifier)(aggressiveness)
     started = clock()
-    endpointer = Endpointer(hangover=hangover, frame=FRAME_MS / 1000)
+    endpointer = Endpointer(hangover=hangover, min_run=extend_min_run, frame=FRAME_MS / 1000)
     pre_roll: deque[bytes] = deque(maxlen=max(1, round(PRE_ROLL * 1000 / FRAME_MS)))
     frames: list[bytes] = []
     reason = "stream_end"
@@ -185,6 +203,9 @@ def capture(source, *, timeout: float, phrase_limit: float,
         # PyAudio MicrophoneStream.read expects sample count; FakeStream takes either
         read_units = frame_samples if hasattr(source, "format") else expected_bytes
         while True:
+            if should_stop is not None and should_stop():
+                reason = "cancelled"
+                break
             now = clock() - started
             if endpointer.state == "waiting" and now >= timeout:
                 raise sr.WaitTimeoutError(f"no speech within {timeout:.1f}s")
@@ -208,6 +229,8 @@ def capture(source, *, timeout: float, phrase_limit: float,
             # whatever the input is, so the engine is fed them (it needs the
             # history) but its verdict is not believed until the warm-up ends.
             verdict = bool(is_speech(frame, rate))
+            if verdict and min_rms > 0.0 and _frame_rms(frame) < min_rms:
+                verdict = False
             voiced = verdict if at > WARMUP else False
             event = endpointer.feed(voiced, at)
 

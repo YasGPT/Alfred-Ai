@@ -61,3 +61,6 @@ def test_get_data_dir_creates_subdirectories(tmp_path, monkeypatch):
     assert data_dir.get_job_matches_path(resolved) == os.path.join(resolved, "job_matches.md")
     assert data_dir.get_resumes_dir(resolved) == os.path.join(resolved, "resumes")
     assert data_dir.get_browser_profile_dir(resolved) == os.path.join(resolved, "browser_profiles", "job_assistant")
+    assert data_dir.get_screenshots_dir(resolved) == os.path.join(resolved, "Screenshots")
+    if os.name == "nt" and os.path.isdir("D:\\"):
+        assert data_dir.DEFAULT_DATA_DIR.upper().startswith("D:\\")

@@ -168,6 +168,26 @@ def test_capture_ignores_vad_cold_start_false_positives():
         record([SILENT] * 200, timeout=1.0, phrase_limit=3.0, classify=cold_start)
 
 
+def test_capture_min_rms_and_extend_min_run_prevent_noise_hangs():
+    import struct
+    low_noise = struct.pack("<" + "h" * 480, *([120] * 480))
+    loud_voice = struct.pack("<" + "h" * 480, *([1800] * 480))
+    # Classifier falsely marks EVERY frame voiced; min_rms blocks low_noise after speech ends.
+    frames = [low_noise] * 10 + [loud_voice] * 25 + [low_noise] * 80
+    cap = vad.capture(
+        FakeSource(frames),
+        timeout=5.0,
+        phrase_limit=20.0,
+        hangover=1.4,
+        min_rms=320.0,
+        extend_min_run=5,
+        clock=Clock(),
+        make_classifier=lambda _a: (lambda frame, rate: True),
+    )
+    assert cap.end_reason == "speech_pause"
+    assert cap.elapsed < 3.0
+
+
 def test_capture_refuses_a_sample_rate_webrtcvad_cannot_use():
     class OddRate(FakeSource):
         SAMPLE_RATE = 44100

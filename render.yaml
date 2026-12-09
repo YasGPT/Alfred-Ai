@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: alfred-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: ALFRED_TOKEN
+        sync: false
+      - key: ALFRED_DB_PATH
+        value: /tmp/alfred.db
